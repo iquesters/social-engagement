@@ -1,0 +1,179 @@
+<?php
+
+namespace Iquesters\SocialEngagement\Tests\Feature;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Iquesters\Foundation\Support\MasterList;
+use Iquesters\SocialEngagement\Database\Seeders\SocialEngagementSeeder;
+use Iquesters\SocialEngagement\Models\SocialAccount;
+use Iquesters\SocialEngagement\Models\SocialGallery;
+use Iquesters\SocialEngagement\Models\SocialHashtag;
+use Iquesters\SocialEngagement\Models\SocialPostPlacement;
+use Iquesters\SocialEngagement\Models\SocialPostReport;
+use Iquesters\SocialEngagement\Support\Reader;
+use Iquesters\SocialEngagement\Tests\TestCase;
+
+class AdminTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(SocialEngagementSeeder::class);
+        $this->settings();
+    }
+
+    public function test_the_settings_follow_the_header_and_each_admin_has_only_theirs(): void
+    {
+        $club = $this->makeOrganisation('Book Club');
+        $other = $this->makeOrganisation('Other Club');
+        $admin = $this->memberOf($club, 'admin');
+
+        $this->actingAs($admin)->get('/social-engagement/gallery')->assertOk()->assertSee('Book Club')->assertDontSee('Other Club');
+        $this->putJson("/social-engagement/gallery/{$club->uid}", ['active' => true, 'handle' => 'https://instagram.com/BookClub', 'new_posts' => 'approve'])->assertOk()->assertJsonPath('data.handle', '@bookclub');
+        $this->assertTrue(SocialGallery::for($club->id)->approve_first);
+        $this->assertSame($admin->id, (int) SocialGallery::for($club->id)->created_by);
+        $this->assertDatabaseHas('activities', ['action' => 'social-engagement.gallery_changed', 'organisation_id' => $club->id]);
+
+        $this->putJson("/social-engagement/gallery/{$club->uid}", ['active' => true, 'handle' => '', 'new_posts' => 'show'])->assertJsonValidationErrors('handle');
+        $this->putJson("/social-engagement/gallery/{$other->uid}", ['active' => true, 'handle' => 'x', 'new_posts' => 'show'])->assertNotFound();
+        $this->postJson("/social-engagement/gallery/{$other->uid}/connect")->assertNotFound();
+        $this->postJson("/social-engagement/gallery/{$other->uid}/disconnect")->assertNotFound();
+        $this->postJson('/social-engagement/platform/connect')->assertNotFound();
+        $this->postJson('/social-engagement/platform/disconnect')->assertNotFound();
+        $this->actingAs($this->memberOf($club))->get('/social-engagement/gallery')->assertForbidden();
+    }
+
+    public function test_switching_on_makes_the_hashtags_of_coming_events(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->makeEvent($club);
+        $this->assertSame(0, SocialHashtag::query()->count());
+        $this->actingAs($this->memberOf($club, 'admin'))->putJson("/social-engagement/gallery/{$club->uid}", ['active' => true, 'handle' => '@bookclub', 'new_posts' => 'show'])->assertOk();
+
+        $row = $this->getJson('/social-engagement/hashtags/data')->assertOk()->json('response_schema.data.0');
+        $this->assertSame('Annual Reunion', $row['event']);
+        $this->putJson("/social-engagement/hashtags/{$row['uid']}", ['tag' => '#OurParty'])->assertOk()->assertJsonPath('data.hashtag', '#ourparty');
+        $this->assertDatabaseHas('activities', ['action' => 'social-engagement.hashtag_changed', 'organisation_id' => $club->id]);
+
+        $stranger = $this->memberOf($this->makeOrganisation('Other'), 'admin');
+        $this->actingAs($stranger)->putJson("/social-engagement/hashtags/{$row['uid']}", ['tag' => 'mine123'])->assertNotFound();
+        $this->getJson('/social-engagement/hashtags/data')->assertOk()->assertJsonPath('response_schema.data', []);
+    }
+
+    /** The person's Facebook Pages, once they come back with a code. */
+    private function facebook(array $pages): void
+    {
+        $this->fakeInstagram([
+            '*/oauth/access_token' => Http::sequence()->push(['access_token' => 'short-token'])->push(['access_token' => 'long-token']),
+            '*/me/accounts*' => Http::response(['data' => $pages]),
+        ]);
+    }
+
+    /** Continue to Facebook; gives the secret that must come back. */
+    private function goToFacebook(string $address): string
+    {
+        $url = $this->postJson($address)->assertOk()->json('redirect_url');
+        $this->assertStringStartsWith('https://www.facebook.com/v23.0/dialog/oauth?', $url);
+        $this->assertStringNotContainsString('app-secret', $url);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        return $query['state'];
+    }
+
+    public function test_connecting_and_disconnecting(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->gallery($club);
+        $this->actingAs($this->memberOf($club, 'admin'));
+        $address = "/social-engagement/gallery/{$club->uid}/connect";
+        $this->get($address)->assertOk()->assertSee('We only read posts that tag you');
+        $state = $this->goToFacebook($address);
+        $this->facebook([
+            ['id' => '1', 'access_token' => 'page-1', 'instagram_business_account' => ['id' => '55', 'username' => 'another']],
+            ['id' => '2', 'access_token' => 'page-2', 'instagram_business_account' => ['id' => '56', 'username' => 'BookClub']],
+            ['id' => '3', 'access_token' => 'page-3'],
+        ]);
+
+        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertRedirect('/social-engagement/gallery')->assertSessionHas('success', 'Connected: @BookClub.');
+        $account = SocialAccount::for($club->id);
+        $this->assertSame(['56', 'page-2', '2'], [$account->external_id, $account->access_token, $account->page_id]);
+        $this->assertStringNotContainsString('page-2', (string) DB::table('social_accounts')->value('access_token'));
+        $this->assertStringNotContainsString('page-2', (string) json_encode($account));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'app-secret') || str_contains($request->url(), '-token'));
+        $this->get('/social-engagement/gallery')->assertOk()->assertSee('@BookClub');
+        // The answer works once.
+        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('error');
+
+        $this->postJson("/social-engagement/gallery/{$club->uid}/disconnect")->assertOk();
+        $this->assertNull(SocialAccount::for($club->id));
+        $this->assertDatabaseHas('activities', ['action' => 'social-engagement.disconnected', 'organisation_id' => $club->id]);
+    }
+
+    public function test_a_wrong_answer_connects_nothing(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->gallery($club);
+        $this->actingAs($this->memberOf($club, 'admin'));
+        $address = "/social-engagement/gallery/{$club->uid}/connect";
+
+        $this->goToFacebook($address);
+        $this->get('/social-engagement/connect/callback?code=abc&state=forged')->assertSessionHas('error');
+        // Cancelled on Facebook.
+        $state = $this->goToFacebook($address);
+        $this->get("/social-engagement/connect/callback?error=access_denied&state={$state}")->assertSessionHas('error', 'Not connected. You can try again any time.');
+        // Another account than the name in the settings; no account at all.
+        foreach ([[['id' => '1', 'access_token' => 'p', 'instagram_business_account' => ['id' => '55', 'username' => 'another']]], []] as $pages) {
+            $state = $this->goToFacebook($address);
+            $this->facebook($pages);
+            $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('error');
+        }
+        // Too long ago.
+        $state = $this->goToFacebook($address);
+        $this->travel(16)->minutes();
+        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('error');
+        $this->assertSame(0, SocialAccount::query()->count());
+    }
+
+    public function test_a_super_admin_connects_the_platforms_account(): void
+    {
+        $this->makeOrganisation();
+        $this->actingAs($this->makeUser('super-admin'))->get('/social-engagement/gallery')->assertOk()->assertSee('/social-engagement/connect/callback');
+        $this->get('/social-engagement/platform/connect')->assertOk();
+        $state = $this->goToFacebook('/social-engagement/platform/connect');
+        $this->facebook([['id' => '1', 'access_token' => 'p', 'instagram_business_account' => ['id' => '900', 'username' => 'platform']]]);
+        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('success');
+        $this->assertSame('900', SocialAccount::for(null)->external_id);
+    }
+
+    public function test_posts_and_reports_are_handled_by_their_own_admins(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->account();
+        $this->gallery($club);
+        $this->makeEvent($club);
+        $this->instagram(['900' => [$this->instagramPost('1', '@bookclub #'.SocialHashtag::query()->sole()->tag.' <script>alert(1)</script>')]]);
+        app(Reader::class)->read();
+        $placement = SocialPostPlacement::query()->sole();
+        SocialPostReport::create(['placement_id' => $placement->id, 'reason' => 'mine', 'note' => 'Please', 'status' => 'open']);
+
+        $stranger = $this->memberOf($this->makeOrganisation('Other'), 'admin');
+        $this->actingAs($stranger)->postJson("/social-engagement/posts/{$placement->uid}/hide")->assertNotFound();
+        $this->get("/social-engagement/posts/{$placement->uid}/summary")->assertNotFound();
+
+        $this->actingAs($this->memberOf($club, 'admin'))->getJson('/social-engagement/posts/data?status=shown')->assertOk()->assertJsonPath('response_schema.data.0.username', '@someone');
+        $this->get("/social-engagement/posts/{$placement->uid}/summary")->assertOk()->assertSee('It is my post')->assertDontSee('<script>alert(1)</script>', false);
+        $this->postJson("/social-engagement/posts/{$placement->uid}/hide")->assertOk()->assertJsonPath('data.status', 'hidden');
+        $this->assertSame('removed', SocialPostReport::query()->sole()->status);
+        $this->postJson("/social-engagement/posts/{$placement->uid}/show")->assertOk()->assertJsonPath('data.status', 'shown');
+        $this->assertDatabaseHas('activities', ['action' => 'social-engagement.post_hidden', 'organisation_id' => $club->id]);
+        $this->get('/social-engagement/posts')->assertRedirect();
+    }
+
+    public function test_the_words_are_in_master_data(): void
+    {
+        $this->assertDatabaseHas('master_data', ['key' => 'social_post_status']);
+        $this->assertSame('Shown', MasterList::label('social_post_status', 'shown'));
+        $this->assertCount(5, MasterList::options('social_report_reason'));
+    }
+}

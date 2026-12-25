@@ -3,17 +3,17 @@
 | Part | Does |
 |---|---|
 | `Instagram\InstagramClient` | Every call to Meta. Never posts anything; tokens never in an address |
-| `Support\Connector` | Connect and disconnect (OAuth, with a secret that works once) |
+| `Support\Connector` | Connect and disconnect the platform's account (OAuth, with a secret that works once) |
 | `Support\Hashtags` | Makes, changes and ends hashtags |
-| `Support\Webhook` | Meta's messages: checks the signature, queues `Jobs\ReadMention` for each post |
+| `Support\Webhook` | Meta's messages: checks the signature, queues `Jobs\ReadMentionJob` for each post |
 | `Support\Reader` | Reads a post, matches, saves; checks older posts again; deletes what is gone |
 | `Support\Moderation` | Show, hide, report |
 | `Support\PublicGallery` | What visitors get |
 
 ## From Instagram to the page
-1. Someone names a connected account in a post. Meta calls `POST /social-engagement/webhook`, signed with the app's secret.
-2. The queued job `ReadMention` reads that post (`mentioned_media`) and puts it in the gallery of the event with its hashtag. Instagram doesn't answer, or doesn't find it yet: up to 5 tries.
-3. Meta doesn't tell when a post is changed or deleted, and photos aren't copied: `media_url` is Instagram's own address, which runs out after some days. So when someone opens a gallery, the posts on that page that weren't looked at for 6 hours are asked about again, in one call. A post whose hashtag was taken out goes at once; one Instagram no longer finds goes once we haven't seen it for 24 hours.
+1. Someone names the platform's account in a post. Meta calls `POST /social-engagement/webhook`, signed with the app's secret.
+2. The queued job `ReadMentionJob` reads that post (`mentioned_media`) and puts it in the gallery of the event with its hashtag. Instagram doesn't answer, or doesn't find it yet: up to 5 tries.
+3. Meta doesn't tell when a post is changed or deleted, and photos aren't copied: `media_url` is Instagram's own address, which runs out after some days. So when someone opens a gallery, the posts on that page (12) are asked about again, in one call: on a post's first day after 6 hours, later after 3 days. A post whose hashtag was taken out goes at once; one Instagram no longer finds is hidden (`missing_since`), and deleted if it is still not found at a visit 24 hours later.
 
 A mention in a comment, or a tag on the photo only, doesn't count.
 

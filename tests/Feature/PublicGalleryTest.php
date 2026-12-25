@@ -50,6 +50,14 @@ class PublicGalleryTest extends TestCase
         $this->assertStringNotContainsString('token', (string) json_encode($data));
     }
 
+    public function test_twelve_posts_come_at_a_time(): void
+    {
+        $this->posted(...array_map(fn (int $id) => $this->instagramPost((string) $id, "@platform @bookclub #{$this->tag}"), range(3, 14)));
+        $data = $this->shown();
+        $this->assertSame([14, 12, 2], [$data['total'], count($data['posts']), $data['last_page']]);
+        $this->getJson('/api/social-engagement/v1/public/events/'.$this->event->uid.'/gallery?page=2')->assertOk()->assertJsonCount(2, 'response_schema.data.posts');
+    }
+
     public function test_after_a_change_the_posts_of_both_hashtags_show_once(): void
     {
         Hashtags::change(SocialHashtag::query()->sole(), 'clubparty');

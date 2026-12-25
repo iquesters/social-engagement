@@ -96,7 +96,8 @@ class PostController extends Controller
     /** @return Builder<SocialPostPlacement> */
     private function scoped(Request $request): Builder
     {
-        return SocialPostPlacement::query()->with(['post', 'hashtag'])->whereIn('organisation_id', SocialAccess::shownOrganisationIds($request->user()));
+        return SocialPostPlacement::query()->with(['post', 'hashtag'])->whereIn('organisation_id', SocialAccess::shownOrganisationIds($request->user()))
+            ->whereHas('post', fn (Builder $q) => $q->whereNull('missing_since'));
     }
 
     private function one(SocialPostPlacement $placement): array

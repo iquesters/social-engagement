@@ -13,7 +13,7 @@
             <li>a <strong>Facebook Page</strong> linked to it, that you manage.</li>
         </ul>
         <p class="small text-muted">Facebook asks you to sign in there and to allow it. Choose the Page and the Instagram account. We never see your password. Facebook's list also names comments and your Page's settings: they belong to being told about posts that name you, and we use them for nothing else.</p>
-        @include('userinterface::components.form', ['id' => $formId, 'entity_uid' => $organisation?->uid ?? '', 'formData' => ''])
+        @include('userinterface::components.form', ['id' => $formId, 'entity_uid' => '', 'formData' => ''])
         <a href="{{ route('social-engagement.gallery') }}" class="small">Back</a>
     </div>
 </div>

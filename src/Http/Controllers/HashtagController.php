@@ -51,7 +51,7 @@ class HashtagController extends Controller
     /** @return Builder<SocialHashtag> */
     private function scoped(Request $request): Builder
     {
-        return SocialHashtag::query()->withCount(['placements as posts' => fn (Builder $q) => $q->where('status', 'shown')])
+        return SocialHashtag::query()->withCount(['placements as posts' => fn (Builder $q) => $q->where('status', 'shown')->whereHas('post', fn (Builder $post) => $post->whereNull('missing_since'))])
             ->whereIn('organisation_id', SocialAccess::shownOrganisationIds($request->user()));
     }
 

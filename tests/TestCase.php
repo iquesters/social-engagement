@@ -140,16 +140,16 @@ abstract class TestCase extends Orchestra
         return SocialGallery::create($more + ['organisation_id' => $organisation->id, 'active' => true, 'handle' => $handle]);
     }
 
-    /** A connected account; no organisation: the platform's. */
-    protected function account(?Organisation $organisation = null, string $id = '900', string $username = 'platform'): SocialAccount
+    /** The platform's connected account. */
+    protected function account(): SocialAccount
     {
-        return SocialAccount::create(['organisation_id' => $organisation?->id, 'external_id' => $id, 'username' => $username, 'page_id' => '1', 'access_token' => 'token-'.$id, 'status' => SocialAccount::CONNECTED]);
+        return SocialAccount::create(['external_id' => '900', 'username' => 'platform', 'page_id' => '1', 'access_token' => 'token-900', 'status' => SocialAccount::CONNECTED]);
     }
 
     /** A post as Instagram lists it. */
     protected function instagramPost(string $id, string $caption, array $more = []): array
     {
-        return $more + ['id' => $id, 'caption' => $caption, 'media_type' => 'IMAGE', 'media_url' => 'https://scontent.cdninstagram.com/'.$id.'.jpg', 'permalink' => 'https://www.instagram.com/p/'.$id.'/', 'timestamp' => '2026-12-20T10:00:00+0000', 'comments_count' => 2, 'like_count' => 5, 'username' => 'someone'];
+        return $more + ['id' => $id, 'caption' => $caption, 'media_type' => 'IMAGE', 'media_url' => 'https://scontent.cdninstagram.com/'.$id.'.jpg', 'permalink' => 'https://www.instagram.com/p/'.$id.'/', 'timestamp' => '2026-12-20T10:00:00+0000', 'username' => 'someone'];
     }
 
     /** Instagram answers this from now on (what was faked before is forgotten). */

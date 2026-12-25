@@ -25,16 +25,5 @@
             ])
         </div>
     </div>
-
-    {{-- Not needed while every post must name the platform's account: that one tells us about it. --}}
-    @if ($platform === '' || $account)
-    <div class="card border-0 shadow-sm">
-        <div class="card-body">
-            <h6 class="fs-6 mb-1">Connect Instagram</h6>
-            <p class="text-muted small mb-3">Instagram then tells us when someone names you in a post.</p>
-            @include('social-engagement::admin.connection', ['connectUrl' => route('social-engagement.gallery.connect', $organisation->uid), 'disconnectFormId' => $disconnectFormId, 'entityUid' => $organisation->uid])
-        </div>
-    </div>
-    @endif
 </div>
 @endsection

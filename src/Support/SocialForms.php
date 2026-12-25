@@ -13,17 +13,11 @@ final class SocialForms
     /** An organisation's gallery: on, its Instagram name, approve first ({uid} = the organisation). */
     public const GALLERY = 'social-gallery-settings';
 
-    /** Continue to Facebook ({uid} = the organisation). */
-    public const CONNECT = 'social-connect';
-
-    /** The same for the platform's account. */
-    public const CONNECT_PLATFORM = 'social-connect-platform';
-
-    /** Disconnect Instagram ({uid} = the organisation). */
-    public const DISCONNECT = 'social-disconnect';
+    /** Continue to Facebook, to connect the platform's account. */
+    public const CONNECT = 'social-connect-platform';
 
     /** Disconnect the platform's account. */
-    public const DISCONNECT_PLATFORM = 'social-disconnect-platform';
+    public const DISCONNECT = 'social-disconnect-platform';
 
     /** An event's hashtag ({uid} = the hashtag). */
     public const HASHTAG = 'social-hashtag';
@@ -36,10 +30,8 @@ final class SocialForms
     public static function syncAll(): void
     {
         self::upsert(self::GALLERY, 'Instagram gallery settings', self::gallery());
-        self::upsert(self::CONNECT, 'Connect Instagram', self::button('/social-engagement/gallery/{uid}/connect', 'Continue to Facebook', 'Opening'));
-        self::upsert(self::CONNECT_PLATFORM, 'Connect the platform\'s Instagram', self::button('/social-engagement/platform/connect', 'Continue to Facebook', 'Opening'));
-        self::upsert(self::DISCONNECT, 'Disconnect Instagram', self::button('/social-engagement/gallery/{uid}/disconnect', 'Disconnect', 'Disconnecting'));
-        self::upsert(self::DISCONNECT_PLATFORM, 'Disconnect the platform\'s Instagram', self::button('/social-engagement/platform/disconnect', 'Disconnect', 'Disconnecting'));
+        self::upsert(self::CONNECT, 'Connect the platform\'s Instagram', self::button('/social-engagement/platform/connect', 'Continue to Facebook', 'Opening'));
+        self::upsert(self::DISCONNECT, 'Disconnect the platform\'s Instagram', self::button('/social-engagement/platform/disconnect', 'Disconnect', 'Disconnecting'));
         self::upsert(self::HASHTAG, 'Event hashtag', self::hashtag());
         self::upsert(self::SHOW_POST, 'Show a post', self::button('/social-engagement/posts/{uid}/show', 'Show this post', 'Saving'));
         self::upsert(self::HIDE_POST, 'Hide a post', self::button('/social-engagement/posts/{uid}/hide', 'Hide this post', 'Saving'));

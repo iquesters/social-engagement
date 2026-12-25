@@ -26,7 +26,7 @@ use Iquesters\SocialEngagement\Support\SocialAccess;
 use Iquesters\SocialEngagement\Support\SocialForms;
 use Iquesters\SocialEngagement\Support\Webhook;
 
-/** Instagram gallery: the settings of the header's organisation, and connecting Instagram (a super-admin with none chosen: the platform's). */
+/** Instagram gallery: the settings of the header's organisation, or, for a super-admin with none chosen, connecting the platform's Instagram. */
 class GalleryController extends Controller
 {
     use FollowsHeaderOrganisation, Loggable;
@@ -37,28 +37,27 @@ class GalleryController extends Controller
     {
         $user = $request->user();
         if (SocialAccess::isPlatformAdmin($user) && ! app(OrganisationContext::class)->id($user)) {
-            return view('social-engagement::admin.platform', $this->connection(null) + ['formId' => SocialForms::DISCONNECT_PLATFORM, 'on' => Settings::on(), 'returnTo' => Connector::returnTo(), 'webhook' => Webhook::address(), 'verifyToken' => Webhook::verifyToken()]);
+            return view('social-engagement::admin.platform', $this->connection() + ['formId' => SocialForms::DISCONNECT, 'on' => Settings::on(), 'returnTo' => Connector::returnTo(), 'webhook' => Webhook::address(), 'verifyToken' => Webhook::verifyToken()]);
         }
 
         return $this->forHeaderOrganisation($request, SocialAccess::organisationIds($user), 'Instagram gallery', function (Organisation $organisation) {
             $gallery = SocialGallery::for((int) $organisation->id);
 
-            return view('social-engagement::admin.gallery', $this->connection((int) $organisation->id) + [
+            return view('social-engagement::admin.gallery', [
                 'organisation' => $organisation,
                 'formId' => SocialForms::GALLERY,
-                'disconnectFormId' => SocialForms::DISCONNECT,
                 'on' => Settings::on(),
-                'reading' => Settings::canRead((int) $organisation->id),
-                'platform' => Settings::platformTagRequired() ? Settings::platformHandle() : '',
+                'reading' => Settings::canRead(),
+                'platform' => Settings::platformHandle(),
                 'formData' => self::values($gallery),
             ]);
         });
     }
 
     /** @return array{account: ?SocialAccount, handle: string, ready: bool} */
-    private function connection(?int $organisationId): array
+    private function connection(): array
     {
-        return ['account' => SocialAccount::for($organisationId), 'handle' => Connector::handle($organisationId), 'ready' => Settings::on() && $this->instagram->ready()];
+        return ['account' => SocialAccount::platform(), 'handle' => Settings::platformHandle(), 'ready' => Settings::on() && $this->instagram->ready()];
     }
 
     private static function values(?SocialGallery $gallery): array
@@ -76,10 +75,6 @@ class GalleryController extends Controller
         $handle = Caption::handle($typed);
         if (($typed !== '' && ! $handle) || ($active && ! $handle)) {
             throw ValidationException::withMessages(['handle' => 'Enter your Instagram name, for example @riversidealumni.']);
-        }
-        $account = SocialAccount::for((int) $organisation->id);
-        if ($account && strtolower($account->username) !== $handle) {
-            throw ValidationException::withMessages(['handle' => 'You are connected as @'.$account->username.'. Disconnect it first to use another name.']);
         }
 
         $gallery = DB::transaction(function () use ($organisation, $active, $handle, $data) {
@@ -104,44 +99,43 @@ class GalleryController extends Controller
     }
 
     /** What we read, before going to Facebook. */
-    public function connect(Request $request, ?string $uid = null): View|RedirectResponse
+    public function connect(Request $request): View|RedirectResponse
     {
-        $organisation = $this->owner($request, $uid);
-        $connection = $this->connection($organisation ? (int) $organisation->id : null);
+        abort_unless(SocialAccess::isPlatformAdmin($request->user()), 404);
+        $connection = $this->connection();
         if (! $connection['ready'] || $connection['handle'] === '') {
             return $this->back($connection['ready'] ? 'Save the Instagram name first.' : 'Connecting isn\'t set up on this platform yet.', false);
         }
 
-        return view('social-engagement::admin.connect', $connection + ['organisation' => $organisation, 'formId' => $organisation ? SocialForms::CONNECT : SocialForms::CONNECT_PLATFORM]);
+        return view('social-engagement::admin.connect', $connection + ['formId' => SocialForms::CONNECT]);
     }
 
-    /** Continue (form social-connect): the form engine goes to Facebook's page. */
-    public function start(Request $request, ?string $uid = null): JsonResponse
+    /** Continue (form social-connect-platform): the form engine goes to Facebook's page. */
+    public function start(Request $request): JsonResponse
     {
-        $organisation = $this->owner($request, $uid);
-        $connection = $this->connection($organisation ? (int) $organisation->id : null);
+        abort_unless(SocialAccess::isPlatformAdmin($request->user()), 404);
+        $connection = $this->connection();
         abort_unless($connection['ready'] && $connection['handle'] !== '', 404);
 
-        return response()->json(['success' => true, 'message' => 'Opening Facebook.', 'redirect_url' => $this->connector->start($request->session(), $organisation ? (int) $organisation->id : null, (int) $request->user()->getAuthIdentifier())]);
+        return response()->json(['success' => true, 'message' => 'Opening Facebook.', 'redirect_url' => $this->connector->start($request->session(), (int) $request->user()->getAuthIdentifier())]);
     }
 
     /** Back from Facebook. */
     public function callback(Request $request): RedirectResponse
     {
+        // Asked again: their rights may have changed meanwhile.
+        abort_unless(SocialAccess::isPlatformAdmin($request->user()), 404);
         $text = fn (string $key) => is_string($request->query($key)) ? $request->query($key) : '';
-        $started = $this->connector->started($request->session(), $text('state'), (int) $request->user()->getAuthIdentifier());
-        if (! $started) {
+        if (! $this->connector->started($request->session(), $text('state'), (int) $request->user()->getAuthIdentifier())) {
             return $this->back('That took too long, or was started in another window. Please connect again.', false);
         }
-        // Their rights are asked again: they may have changed meanwhile.
-        abort_unless(SocialAccess::canManage($request->user(), $started['organisation']), 404);
         if ($text('code') === '') {
             return $this->back('Not connected. You can try again any time.', false);
         }
         try {
-            $account = $this->connector->finish($text('code'), $started['organisation']);
+            $account = $this->connector->finish($text('code'));
         } catch (InstagramFailed $e) {
-            static::logWarning('Instagram was not connected', ['organisation_id' => $started['organisation'], 'error' => $e->getMessage()]);
+            static::logWarning('Instagram was not connected', ['error' => $e->getMessage()]);
 
             return $this->back($e->getMessage(), false);
         }
@@ -149,9 +143,10 @@ class GalleryController extends Controller
         return $this->back('Connected: @'.$account->username.'.', true);
     }
 
-    public function disconnect(Request $request, ?string $uid = null): JsonResponse
+    public function disconnect(Request $request): JsonResponse
     {
-        $this->connector->disconnect($this->owner($request, $uid)?->id);
+        abort_unless(SocialAccess::isPlatformAdmin($request->user()), 404);
+        $this->connector->disconnect();
 
         return response()->json(['success' => true, 'message' => 'Disconnected. We deleted our access; the posts already shown stay.', 'redirect_url' => route('social-engagement.gallery')]);
     }
@@ -159,18 +154,6 @@ class GalleryController extends Controller
     private function back(string $message, bool $good): RedirectResponse
     {
         return redirect()->route('social-engagement.gallery')->with($good ? 'success' : 'error', $message);
-    }
-
-    /** The organisation, or null for the platform's own (super-admins). */
-    private function owner(Request $request, ?string $uid): ?Organisation
-    {
-        if ($uid === null) {
-            abort_unless(SocialAccess::isPlatformAdmin($request->user()), 404);
-
-            return null;
-        }
-
-        return $this->organisation($request, $uid);
     }
 
     private function organisation(Request $request, string $uid): Organisation

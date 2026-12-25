@@ -20,9 +20,9 @@ final class SocialAccess
         return OrganisationAccess::isPlatformAdmin($user);
     }
 
-    public static function canManage(?Authenticatable $user, ?int $organisationId): bool
+    public static function canManage(?Authenticatable $user, int $organisationId): bool
     {
-        return $organisationId === null ? self::isPlatformAdmin($user) : in_array($organisationId, self::organisationIds($user), true);
+        return in_array($organisationId, self::organisationIds($user), true);
     }
 
     /** @return int[] what the lists show: the header's organisation, or every one they manage */

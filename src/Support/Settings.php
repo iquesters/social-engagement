@@ -27,15 +27,9 @@ final class Settings
         return Caption::handle((string) self::conf()->platform_handle) ?? '';
     }
 
-    public static function platformTagRequired(): bool
+    /** Whether posts can be read: the platform's account is connected. */
+    public static function canRead(): bool
     {
-        return (bool) self::conf()->platform_tag_required;
-    }
-
-    /** Whether an organisation's posts can be read: through the platform's account, or its own. */
-    public static function canRead(int $organisationId): bool
-    {
-        return SocialAccount::query()->where('status', SocialAccount::CONNECTED)
-            ->where(fn ($q) => $q->whereNull('organisation_id')->orWhere('organisation_id', $organisationId))->exists();
+        return SocialAccount::query()->where('status', SocialAccount::CONNECTED)->exists();
     }
 }

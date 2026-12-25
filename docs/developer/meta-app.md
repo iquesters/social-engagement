@@ -7,7 +7,7 @@
 5. In the Meta app, open **Use cases > Customize** (Instagram) and find **Configure webhooks**. Enter the callback address and the verify token shown on **Instagram gallery**, and subscribe to the field `mentions`. The address must be public HTTPS. Add `pages_manage_metadata` too: it belongs to the use case *Manage everything on your Page*.
 6. On **Instagram gallery**, press **Connect Instagram**. This also asks Meta to send this account's messages (`subscribed_apps`).
 
-Permissions asked: `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata` (for the messages), `instagram_basic`, `instagram_manage_comments` (Meta wants it for reading posts that name you). Nothing is ever posted. Publish the app: Meta sends messages about real posts only then. Accounts of people outside the app's own roles need Meta's App Review and Business Verification.
+Permissions asked: `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata` (for the messages), `instagram_basic`, `instagram_manage_comments` (Meta wants it for reading posts that name you). Nothing is ever posted. Publish the app: Meta sends messages about real posts only then.
 
 ## Checked with a real account (25 Dec 2026)
 - Meta's message came within seconds of a **personal** account's post, after the app was published, without App Review. A post made before that brought none.
@@ -17,5 +17,4 @@ Permissions asked: `pages_show_list`, `pages_read_engagement`, `pages_manage_met
 
 ## Still to check with a real account
 - What Instagram answers about a post that was deleted or made private (taken here as error 100).
-- An organisation connecting its own account.
 - That Meta agrees with showing the posts: its policy limits only displaying people's content.

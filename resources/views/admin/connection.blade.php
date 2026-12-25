@@ -1,4 +1,4 @@
-{{-- The connection's state, with Connect or Disconnect. $entityUid: the organisation, or empty for the platform's. --}}
+{{-- The connection's state, with Connect or Disconnect. --}}
 @if ($account)
     <p class="mb-2">
         <span class="badge text-bg-{{ $account->status === \Iquesters\SocialEngagement\Models\SocialAccount::CONNECTED ? 'success' : 'danger' }}">{{ \Iquesters\Foundation\Support\MasterList::label(\Iquesters\SocialEngagement\Models\SocialAccount::STATUS_LIST, $account->status) }}</span>
@@ -14,9 +14,9 @@
 @elseif ($handle === '')
     <p class="small text-muted mb-0">Save the Instagram name first.</p>
 @elseif (! $account || $account->status !== \Iquesters\SocialEngagement\Models\SocialAccount::CONNECTED)
-    <a href="{{ $connectUrl }}" class="btn btn-sm btn-outline-primary mb-2"><i class="fab fa-instagram me-1"></i>{{ $account ? 'Connect again' : 'Connect Instagram' }}</a>
+    <a href="{{ route('social-engagement.platform.connect') }}" class="btn btn-sm btn-outline-primary mb-2"><i class="fab fa-instagram me-1"></i>{{ $account ? 'Connect again' : 'Connect Instagram' }}</a>
 @endif
 @if ($account)
     <p class="small text-muted mb-2">Disconnecting deletes our access. The posts already shown stay.</p>
-    @include('userinterface::components.form', ['id' => $disconnectFormId, 'entity_uid' => $entityUid, 'formData' => ''])
+    @include('userinterface::components.form', ['id' => $formId, 'entity_uid' => '', 'formData' => ''])
 @endif

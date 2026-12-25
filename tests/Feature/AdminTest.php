@@ -37,8 +37,10 @@ class AdminTest extends TestCase
 
         $this->putJson("/social-engagement/gallery/{$club->uid}", ['active' => true, 'handle' => '', 'new_posts' => 'show'])->assertJsonValidationErrors('handle');
         $this->putJson("/social-engagement/gallery/{$other->uid}", ['active' => true, 'handle' => 'x', 'new_posts' => 'show'])->assertNotFound();
-        $this->postJson("/social-engagement/gallery/{$other->uid}/connect")->assertNotFound();
-        $this->postJson("/social-engagement/gallery/{$other->uid}/disconnect")->assertNotFound();
+        // Only super-admins connect Instagram.
+        $this->get('/social-engagement/gallery')->assertDontSee('Connect Instagram');
+        $this->get('/social-engagement/platform/connect')->assertNotFound();
+        $this->get('/social-engagement/connect/callback?code=abc&state=x')->assertNotFound();
         $this->postJson('/social-engagement/platform/connect')->assertNotFound();
         $this->postJson('/social-engagement/platform/disconnect')->assertNotFound();
         $this->actingAs($this->memberOf($club))->get('/social-engagement/gallery')->assertForbidden();
@@ -85,49 +87,45 @@ class AdminTest extends TestCase
 
     public function test_connecting_and_disconnecting(): void
     {
-        $club = $this->makeOrganisation();
-        $this->gallery($club);
-        $this->actingAs($this->memberOf($club, 'admin'));
-        $address = "/social-engagement/gallery/{$club->uid}/connect";
+        $this->actingAs($this->makeUser('super-admin'));
+        $address = '/social-engagement/platform/connect';
         $this->get($address)->assertOk()->assertSee('We only read posts that name you');
         $state = $this->goToFacebook($address);
         $this->facebook([
             ['id' => '1', 'access_token' => 'page-1', 'instagram_business_account' => ['id' => '55', 'username' => 'another']],
-            ['id' => '2', 'access_token' => 'page-2', 'instagram_business_account' => ['id' => '56', 'username' => 'BookClub']],
+            ['id' => '2', 'access_token' => 'page-2', 'instagram_business_account' => ['id' => '56', 'username' => 'Platform']],
             ['id' => '3', 'access_token' => 'page-3'],
         ]);
 
-        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertRedirect('/social-engagement/gallery')->assertSessionHas('success', 'Connected: @BookClub.');
-        $account = SocialAccount::for($club->id);
+        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertRedirect('/social-engagement/gallery')->assertSessionHas('success', 'Connected: @Platform.');
+        $account = SocialAccount::platform();
         $this->assertSame(['56', 'page-2', '2'], [$account->external_id, $account->access_token, $account->page_id]);
         // Meta tells us about posts that name it.
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/2/subscribed_apps') && $request->data()['subscribed_fields'] === 'feed' && $request->hasHeader('Authorization', 'Bearer page-2'));
         $this->assertStringNotContainsString('page-2', (string) DB::table('social_accounts')->value('access_token'));
         $this->assertStringNotContainsString('page-2', (string) json_encode($account));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'app-secret') || str_contains($request->url(), '-token'));
-        $this->get('/social-engagement/gallery')->assertOk()->assertSee('@BookClub');
+        $this->get('/social-engagement/gallery')->assertOk()->assertSee('@Platform');
         // The answer works once.
         $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('error');
 
-        $this->postJson("/social-engagement/gallery/{$club->uid}/disconnect")->assertOk();
-        $this->assertNull(SocialAccount::for($club->id));
+        $this->postJson('/social-engagement/platform/disconnect')->assertOk();
+        $this->assertNull(SocialAccount::platform());
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/2/subscribed_apps') && ($request->data()['method'] ?? null) === 'delete');
-        $this->assertDatabaseHas('activities', ['action' => 'social-engagement.disconnected', 'organisation_id' => $club->id]);
+        $this->assertDatabaseHas('activities', ['action' => 'social-engagement.disconnected']);
     }
 
     public function test_a_chosen_page_left_out_of_facebooks_list_is_asked_directly(): void
     {
-        $club = $this->makeOrganisation();
-        $this->gallery($club);
-        $this->actingAs($this->memberOf($club, 'admin'));
-        $state = $this->goToFacebook("/social-engagement/gallery/{$club->uid}/connect");
+        $this->actingAs($this->makeUser('super-admin'));
+        $state = $this->goToFacebook('/social-engagement/platform/connect');
         $this->facebook(
             [['id' => '701', 'access_token' => 'page-1', 'instagram_business_account' => ['id' => '55', 'username' => 'another']]],
-            [['id' => '702', 'access_token' => 'page-2', 'instagram_business_account' => ['id' => '56', 'username' => 'bookclub']]],
+            [['id' => '702', 'access_token' => 'page-2', 'instagram_business_account' => ['id' => '56', 'username' => 'platform']]],
         );
 
-        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('success', 'Connected: @bookclub.');
-        $account = SocialAccount::for($club->id);
+        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('success', 'Connected: @platform.');
+        $account = SocialAccount::platform();
         $this->assertSame(['56', 'page-2', '702'], [$account->external_id, $account->access_token, $account->page_id]);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/701?'));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'app-secret') || str_contains($request->url(), '-token'));
@@ -135,10 +133,8 @@ class AdminTest extends TestCase
 
     public function test_a_wrong_answer_connects_nothing(): void
     {
-        $club = $this->makeOrganisation();
-        $this->gallery($club);
-        $this->actingAs($this->memberOf($club, 'admin'));
-        $address = "/social-engagement/gallery/{$club->uid}/connect";
+        $this->actingAs($this->makeUser('super-admin'));
+        $address = '/social-engagement/platform/connect';
 
         $this->goToFacebook($address);
         $this->get('/social-engagement/connect/callback?code=abc&state=forged')->assertSessionHas('error');
@@ -166,7 +162,7 @@ class AdminTest extends TestCase
         $state = $this->goToFacebook('/social-engagement/platform/connect');
         $this->facebook([['id' => '1', 'access_token' => 'p', 'instagram_business_account' => ['id' => '900', 'username' => 'platform']]]);
         $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('success');
-        $this->assertSame('900', SocialAccount::for(null)->external_id);
+        $this->assertSame('900', SocialAccount::platform()->external_id);
     }
 
     public function test_posts_and_reports_are_handled_by_their_own_admins(): void

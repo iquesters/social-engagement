@@ -105,7 +105,7 @@ class SocialEngagementSeeder extends BaseSeeder
      * code: the generic entity API may only read them (platform admins).
      */
     protected array $entities = [
-        'social_accounts' => ['table_name' => 'social_accounts', 'fields' => [], 'personal' => ['access_token', 'username'], 'parent' => ['organisations', 'organisation_id'], 'api_writes' => false],
+        'social_accounts' => ['table_name' => 'social_accounts', 'fields' => [], 'personal' => ['access_token', 'username'], 'api_writes' => false],
         'social_galleries' => ['table_name' => 'social_galleries', 'fields' => [], 'parent' => ['organisations', 'organisation_id'], 'api_writes' => false],
         'social_hashtags' => ['table_name' => 'social_hashtags', 'fields' => [], 'parent' => ['organisations', 'organisation_id'], 'api_writes' => false],
         'social_posts' => ['table_name' => 'social_posts', 'fields' => [], 'personal' => ['username', 'caption', 'media_url', 'permalink'], 'api_writes' => false],

@@ -4,15 +4,13 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/** Instagram galleries: connections, each organisation's settings, hashtags, posts, where they show, reports. Only creates tables. */
+/** Instagram galleries: the platform's connection, each organisation's settings, hashtags, posts, where they show, reports. Only creates tables. */
 return new class extends Migration
 {
     public function up(): void
     {
         $this->create('social_accounts', function (Blueprint $table) {
-            // Empty: the platform's own account.
-            $table->foreignId('organisation_id')->nullable()->unique()->constrained('organisations')->cascadeOnDelete();
-            // The Instagram account's id, name and the Facebook Page it is linked to.
+            // The platform's Instagram account's id, name and the Facebook Page it is linked to.
             $table->string('external_id', 64);
             $table->string('username', 64);
             $table->string('page_id', 64);
@@ -49,18 +47,16 @@ return new class extends Migration
 
         $this->create('social_posts', function (Blueprint $table) {
             $table->string('external_id', 64)->unique();
-            // The connection that last listed it.
-            $table->foreignId('account_id')->nullable()->constrained('social_accounts')->nullOnDelete();
             $table->string('permalink', 500);
             $table->string('media_type', 32);
             // Instagram's own addresses (no copy is kept); they change, and are read again each time.
             $table->text('media_url')->nullable();
             $table->string('username', 64)->nullable();
             $table->text('caption')->nullable();
-            $table->unsignedInteger('like_count')->nullable();
-            $table->unsignedInteger('comments_count')->nullable();
             $table->timestamp('posted_at')->nullable();
             $table->timestamp('last_seen_at')->nullable();
+            // Since when Instagram no longer finds it: hidden, and deleted when it still doesn't a day later.
+            $table->timestamp('missing_since')->nullable();
             // An admin looked at a report and kept the post: later reports no longer hide it by themselves.
             $table->timestamp('checked_at')->nullable();
         });

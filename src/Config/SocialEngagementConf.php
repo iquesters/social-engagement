@@ -13,7 +13,7 @@ class SocialEngagementConf extends BaseConf
     /** Off (default): Meta's messages are ignored and no gallery is shown. */
     protected bool $enabled;
 
-    /** The Meta app that people connect Instagram through (developers.facebook.com: App ID). */
+    /** The Meta app the platform's Instagram is connected through (developers.facebook.com: App ID). */
     protected string $facebook_app_id;
 
     /** Its App secret. Stored encrypted. */
@@ -24,9 +24,6 @@ class SocialEngagementConf extends BaseConf
 
     /** The platform's own Instagram name, without @: people write it in their post. */
     protected string $platform_handle;
-
-    /** On: a post must also name the platform's account. */
-    protected bool $platform_tag_required;
 
     /** An event's hashtag works until this many days after the event. */
     protected int $hashtag_days_after_event;
@@ -41,7 +38,6 @@ class SocialEngagementConf extends BaseConf
         $default_values->facebook_app_secret = '';
         $default_values->graph_version = 'v23.0';
         $default_values->platform_handle = '';
-        $default_values->platform_tag_required = true;
         $default_values->hashtag_days_after_event = 30;
         $default_values->post_keep_days = 365;
     }
@@ -54,7 +50,6 @@ class SocialEngagementConf extends BaseConf
             'facebook_app_secret' => 'nullable|string|max:255',
             'graph_version' => ['string', 'regex:/^v\d{1,3}\.\d$/'],
             'platform_handle' => ['nullable', 'string', 'regex:/^@?[A-Za-z0-9._]{1,30}$/'],
-            'platform_tag_required' => 'boolean',
             'hashtag_days_after_event' => 'integer|between:0,3650',
             'post_keep_days' => 'integer|min:0|max:36500',
         ];

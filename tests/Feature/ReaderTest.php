@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Iquesters\Event\Models\Event;
 use Iquesters\SocialEngagement\Instagram\InstagramFailed;
-use Iquesters\SocialEngagement\Jobs\ReadMention;
+use Iquesters\SocialEngagement\Jobs\ReadMentionJob;
 use Iquesters\SocialEngagement\Models\SocialAccount;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\Models\SocialPost;
@@ -61,11 +61,11 @@ class ReaderTest extends TestCase
         $this->meta(['media_id' => '1){id}'])->assertOk();
         Queue::assertNothingPushed();
         $this->meta(['media_id' => '1'])->assertOk();
-        Queue::assertPushed(ReadMention::class, 1);
+        Queue::assertPushed(ReadMentionJob::class, 1);
 
         $this->settings(['enabled' => false]);
         $this->meta(['media_id' => '2'])->assertOk();
-        Queue::assertPushed(ReadMention::class, 1);
+        Queue::assertPushed(ReadMentionJob::class, 1);
     }
 
     public function test_nothing_asks_instagram_on_a_timer(): void
@@ -92,23 +92,6 @@ class ReaderTest extends TestCase
         // Told again: nothing twice.
         $this->meta(['media_id' => '1'])->assertOk();
         $this->assertSame([2, 2], [SocialPost::query()->count(), SocialPostPlacement::query()->count()]);
-
-        // Without the platform's rule the organiser and the hashtag are enough.
-        $this->settings(['platform_tag_required' => false]);
-        $this->meta(['media_id' => '7'])->assertOk();
-        $this->assertSame(3, SocialPost::query()->count());
-    }
-
-    public function test_an_organisers_own_account_is_told_too(): void
-    {
-        $this->settings(['platform_tag_required' => false]);
-        $this->gallery($club = $this->makeOrganisation());
-        $this->account($club, '901', 'bookclub');
-        $this->makeEvent($club);
-        $this->instagram([$this->instagramPost('1', '@bookclub #'.SocialHashtag::query()->sole()->tag)]);
-        $this->meta(['media_id' => '1'], account: '901')->assertOk();
-        $this->assertSame('1', SocialPost::query()->sole()->external_id);
-        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer token-901'));
     }
 
     public function test_approve_first_waits_and_a_hidden_post_stays_hidden(): void
@@ -129,32 +112,72 @@ class ReaderTest extends TestCase
     public function test_a_visit_after_a_while_reads_the_posts_again_in_one_call(): void
     {
         $tag = $this->club();
-        $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}"), $this->instagramPost('2', "@platform @bookclub {$tag}"), $this->instagramPost('3', "@platform @bookclub {$tag}"));
+        $new = ['timestamp' => now()->toIso8601String()];
+        $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}", $new), $this->instagramPost('2', "@platform @bookclub {$tag}", $new), $this->instagramPost('3', "@platform @bookclub {$tag}", $new));
 
         // 1 has a new picture address; 2 took the hashtag out; 3 was deleted.
-        $this->instagram([$this->instagramPost('1', "@platform @bookclub {$tag}", ['media_url' => 'https://scontent.cdninstagram.com/new.jpg']), $this->instagramPost('2', '@platform @bookclub changed my mind')]);
+        $this->instagram([$this->instagramPost('1', "@platform @bookclub {$tag}", $new + ['media_url' => 'https://scontent.cdninstagram.com/new.jpg']), $this->instagramPost('2', '@platform @bookclub changed my mind', $new)]);
+        $this->travel(5)->hours();
         $this->assertSame(3, $this->visit()['total']);
         Http::assertNothingSent();
 
-        $this->travel(7)->hours();
+        $this->travel(2)->hours();
         $data = $this->visit();
         Http::assertSentCount(1);
-        // One odd answer deletes nothing: 3 goes after a day.
+        $this->assertSame(['https://scontent.cdninstagram.com/new.jpg'], array_column($data['posts'], 'media_url'));
+        // One odd answer deletes nothing: 3 is only hidden, and not asked about again for a day.
         $this->assertEqualsCanonicalizing(['1', '3'], SocialPost::query()->pluck('external_id')->all());
-        $this->assertContains('https://scontent.cdninstagram.com/new.jpg', array_column($data['posts'], 'media_url'));
-        $this->visit();
+        $this->travel(1)->hours();
+        $this->assertSame(1, $this->visit()['total']);
         Http::assertSentCount(1);
 
-        $this->travel(18)->hours();
+        $this->travel(24)->hours();
         $this->assertSame(1, $this->visit()['total']);
         $this->assertSame('1', SocialPost::query()->sole()->external_id);
+    }
+
+    public function test_a_hidden_post_that_is_found_again_shows_again(): void
+    {
+        $tag = $this->club();
+        $this->posted($post = $this->instagramPost('1', "@platform @bookclub {$tag}", ['timestamp' => now()->toIso8601String()]));
+        $this->instagram([]);
+        $this->travel(7)->hours();
+        $this->assertSame(0, $this->visit()['total']);
+        $this->instagram([$post]);
+        $this->travel(25)->hours();
+        $this->assertSame(1, $this->visit()['total']);
+    }
+
+    public function test_after_the_first_day_a_post_is_asked_about_once_in_three_days(): void
+    {
+        $tag = $this->club();
+        $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}", ['timestamp' => now()->subDays(2)->toIso8601String()]));
+        $this->instagram([$this->instagramPost('1', "@platform @bookclub {$tag}", ['timestamp' => now()->subDays(2)->toIso8601String()])]);
+        $this->travel(71)->hours();
+        $this->visit();
+        Http::assertNothingSent();
+        $this->travel(2)->hours();
+        $this->visit();
+        $this->visit();
+        Http::assertSentCount(1);
+    }
+
+    public function test_a_post_from_under_an_earlier_platform_name_stays(): void
+    {
+        $tag = $this->club();
+        $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}"));
+        SocialAccount::query()->sole()->update(['external_id' => '901', 'username' => 'newname']);
+        $this->instagram([]);
+        $this->travel(4)->days();
+        $this->assertSame(1, $this->visit()['total']);
+        Http::assertNothingSent();
     }
 
     public function test_when_instagram_does_not_answer_nothing_is_deleted_and_it_is_tried_again(): void
     {
         $tag = $this->club();
         $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}"));
-        $this->travel(3)->days();
+        $this->travel(4)->days();
 
         $this->instagram(4); // Too many calls: later again.
         $this->assertSame(1, $this->visit()['total']);
@@ -181,7 +204,7 @@ class ReaderTest extends TestCase
     {
         $this->club();
         $this->instagram([]);
-        $job = (new ReadMention('900', '1'))->withFakeQueueInteractions();
+        $job = (new ReadMentionJob('900', '1'))->withFakeQueueInteractions();
         $job->handle(app(Reader::class));
         $job->assertReleased(60);
     }

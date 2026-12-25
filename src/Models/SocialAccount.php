@@ -2,15 +2,12 @@
 
 namespace Iquesters\SocialEngagement\Models;
 
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Iquesters\Organisation\Models\Organisation;
-
-/** A connected Instagram account: an organisation's, or (no organisation) the platform's own. */
+/** The platform's own connected Instagram account: posts that name it are read, for every organisation. */
 class SocialAccount extends SocialModel
 {
     protected $table = 'social_accounts';
 
-    protected $fillable = ['uid', 'organisation_id', 'external_id', 'username', 'page_id', 'access_token', 'status', 'last_error', 'last_read_at', 'created_by', 'updated_by'];
+    protected $fillable = ['uid', 'external_id', 'username', 'page_id', 'access_token', 'status', 'last_error', 'last_read_at', 'created_by', 'updated_by'];
 
     /** Never in an answer or a log. */
     protected $hidden = ['access_token'];
@@ -26,14 +23,8 @@ class SocialAccount extends SocialModel
 
     public const STATUSES = [self::CONNECTED => 'Connected', self::BROKEN => 'Connect again'];
 
-    public static function for(?int $organisationId): ?self
+    public static function platform(): ?self
     {
-        return self::query()->where('organisation_id', $organisationId)->first();
-    }
-
-    /** @return BelongsTo<Organisation, $this> */
-    public function organisation(): BelongsTo
-    {
-        return $this->belongsTo(Organisation::class, 'organisation_id');
+        return self::query()->first();
     }
 }

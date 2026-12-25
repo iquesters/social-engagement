@@ -17,16 +17,11 @@ Route::middleware(['web', 'auth', 'ensure.social.manager'])->prefix('social-enga
     Route::get('gallery', [GalleryController::class, 'index'])->name('gallery');
     Route::put('gallery/{uid}', [GalleryController::class, 'update'])->where('uid', Uid::PATTERN)->name('gallery.update');
 
-    // Connect Instagram: a page that says what we read, Facebook, and back.
-    Route::get('gallery/{uid}/connect', [GalleryController::class, 'connect'])->where('uid', Uid::PATTERN)->name('gallery.connect');
-    Route::post('gallery/{uid}/connect', [GalleryController::class, 'start'])->where('uid', Uid::PATTERN)->middleware('throttle:10,1,social-connect')->name('gallery.start');
-    Route::post('gallery/{uid}/disconnect', [GalleryController::class, 'disconnect'])->where('uid', Uid::PATTERN)->name('gallery.disconnect');
-    Route::get('connect/callback', [GalleryController::class, 'callback'])->middleware('throttle:20,1,social-connect-back')->name('connect.callback');
-
-    // The platform's own account (super-admins).
+    // Connect the platform's own Instagram (super-admins): a page that says what we read, Facebook, and back.
     Route::get('platform/connect', [GalleryController::class, 'connect'])->name('platform.connect');
     Route::post('platform/connect', [GalleryController::class, 'start'])->middleware('throttle:10,1,social-connect')->name('platform.start');
     Route::post('platform/disconnect', [GalleryController::class, 'disconnect'])->name('platform.disconnect');
+    Route::get('connect/callback', [GalleryController::class, 'callback'])->middleware('throttle:20,1,social-connect-back')->name('connect.callback');
 
     // Event hashtags (generic table social-hashtag-table).
     Route::get('hashtags/data', [HashtagController::class, 'data'])->name('hashtags.data');

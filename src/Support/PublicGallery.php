@@ -16,7 +16,7 @@ use Iquesters\SocialEngagement\Models\SocialPostReport;
 /** The gallery as visitors see it, for the website and the app. Null: this page has no gallery. */
 final class PublicGallery
 {
-    public const PER_PAGE = 24;
+    public const PER_PAGE = 12;
 
     public static function ofEvent(?Authenticatable $viewer, string $uid, int $page = 1): ?array
     {
@@ -28,7 +28,7 @@ final class PublicGallery
         $hashtags = SocialHashtag::query()->where('subject_type', EventSubject::TYPE)->where('subject_uid', $event->uid);
         $current = (clone $hashtags)->where('status', SocialHashtag::CURRENT)->where('active_until', '>', now())->first();
 
-        return self::page($hashtags, $page, $current && Settings::canRead((int) $event->organisation_id) ? self::howTo($gallery, $current) : null);
+        return self::page($hashtags, $page, $current && Settings::canRead() ? self::howTo($gallery, $current) : null);
     }
 
     /** The posts of all its events that anyone may see. */
@@ -45,7 +45,7 @@ final class PublicGallery
     /** A post someone may report: one that shows somewhere now. */
     public static function post(string $uid): ?SocialPost
     {
-        return SocialPost::query()->where('uid', $uid)->whereHas('placements', fn (Builder $q) => $q->where('status', SocialPostPlacement::SHOWN))->first();
+        return SocialPost::query()->where('uid', $uid)->whereNull('missing_since')->whereHas('placements', fn (Builder $q) => $q->where('status', SocialPostPlacement::SHOWN))->first();
     }
 
     private static function settings(int $organisationId): ?SocialGallery
@@ -58,11 +58,12 @@ final class PublicGallery
     /** @param  Builder<SocialHashtag>  $hashtags */
     private static function page(Builder $hashtags, int $page, ?array $howTo): ?array
     {
-        $load = fn () => SocialPost::query()
-            ->whereHas('placements', fn (Builder $q) => $q->where('status', SocialPostPlacement::SHOWN)->whereIn('hashtag_id', $hashtags->select('id')))
+        $shown = fn () => SocialPost::query()
+            ->whereHas('placements', fn (Builder $q) => $q->where('status', SocialPostPlacement::SHOWN)->whereIn('hashtag_id', $hashtags->select('id')));
+        $load = fn () => $shown()->whereNull('missing_since')
             ->orderByDesc('posted_at')->orderByDesc('id')->paginate(self::PER_PAGE, ['*'], 'page', $page);
         $posts = $load();
-        if (app(Reader::class)->check($posts->getCollection())) {
+        if (app(Reader::class)->check($posts->getCollection()->concat($shown()->whereNotNull('missing_since')->oldest('missing_since')->limit(self::PER_PAGE)->get()))) {
             $posts = $load();
         }
         if ($posts->total() === 0 && ! $howTo) {
@@ -90,14 +91,13 @@ final class PublicGallery
             'is_video' => $post->media_type === 'VIDEO',
             'username' => $post->username,
             'caption' => mb_substr((string) $post->caption, 0, 300),
-            'likes' => $post->like_count,
             'posted_at' => $post->posted_at?->toIso8601ZuluString(),
         ];
     }
 
     private static function howTo(SocialGallery $gallery, SocialHashtag $hashtag): array
     {
-        $platform = Settings::platformTagRequired() ? Settings::platformHandle() : '';
+        $platform = Settings::platformHandle();
 
         return [
             'hashtag' => '#'.$hashtag->tag,

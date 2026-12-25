@@ -8,9 +8,9 @@ It needs all three:
 
 1. the **event's hashtag** in the caption;
 2. the **organiser's Instagram name** in the caption;
-3. the **platform's Instagram name** in the caption (setting `platform_tag_required`).
+3. the **platform's Instagram name** in the caption.
 
-Meta tells the app about each post that names a connected account (a webhook); nothing asks Instagram on a timer.
+Meta tells the app about each post that names the platform's account (a webhook); nothing asks Instagram on a timer.
 
 ## Install
 

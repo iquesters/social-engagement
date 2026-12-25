@@ -22,7 +22,7 @@ class InstagramClient
     /** To list the person's Pages, be told about posts that name the account (pages_manage_metadata), and read those. */
     private const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_comments'];
 
-    private const POST_FIELDS = 'id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count,username';
+    private const POST_FIELDS = 'id,caption,media_type,media_url,permalink,timestamp,username';
 
     private const PAGE_FIELDS = 'id,access_token,instagram_business_account{id,username}';
 

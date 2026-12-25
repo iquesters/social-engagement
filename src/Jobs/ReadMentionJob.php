@@ -11,7 +11,7 @@ use Iquesters\SocialEngagement\Support\Reader;
 use Iquesters\SocialEngagement\Support\Settings;
 
 /** Reads the post Meta told us about. Later again when Instagram doesn't answer, or doesn't find the post yet. */
-class ReadMention implements ShouldQueue
+class ReadMentionJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 

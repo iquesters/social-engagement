@@ -13,7 +13,7 @@
             <li>In the Meta app, under Webhooks for Instagram, enter the address <code>{{ $webhook }}</code> and the verify token {!! $verifyToken ? '<code>'.e($verifyToken).'</code>' : '(shown here once the app\'s secret is saved)' !!}, and choose the field <code>mentions</code>.</li>
             <li>Connect here, as someone who manages the account's Facebook Page.</li>
         </ol>
-        @include('social-engagement::admin.connection', ['connectUrl' => route('social-engagement.platform.connect'), 'disconnectFormId' => $formId, 'entityUid' => ''])
+        @include('social-engagement::admin.connection')
     </div>
 </div>
 @endsection

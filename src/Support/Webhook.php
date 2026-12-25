@@ -2,7 +2,7 @@
 
 namespace Iquesters\SocialEngagement\Support;
 
-use Iquesters\SocialEngagement\Jobs\ReadMention;
+use Iquesters\SocialEngagement\Jobs\ReadMentionJob;
 use Iquesters\SocialEngagement\Models\SocialAccount;
 
 /**
@@ -46,7 +46,7 @@ final class Webhook
                 // With a comment_id: named in a comment, not in the post itself.
                 if (($change['field'] ?? null) === 'mentions' && $account && $post && empty($change['value']['comment_id'])
                     && SocialAccount::query()->where('external_id', $account)->where('status', SocialAccount::CONNECTED)->exists()) {
-                    ReadMention::dispatch($account, $post);
+                    ReadMentionJob::dispatch($account, $post);
                 }
             }
         }

@@ -9,6 +9,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Iquesters\Commerce\CommerceServiceProvider;
 use Iquesters\Event\EventServiceProvider;
 use Iquesters\Event\Models\Event;
@@ -159,17 +160,38 @@ abstract class TestCase extends Orchestra
         Http::fake($answers);
     }
 
-    /** What Instagram lists for each account from now on: account id => posts, or an error code. */
-    protected function instagram(array $lists): void
+    /** The posts Instagram has from now on, or an error code for every call. One left out isn't found. */
+    protected function instagram(array|int $posts): void
     {
-        $this->fakeInstagram(function ($request) use ($lists) {
-            foreach ($lists as $id => $list) {
-                if (str_contains($request->url(), '/'.$id.'/tags')) {
-                    return is_int($list) ? Http::response(['error' => ['message' => 'Instagram says no', 'code' => $list]], 400) : Http::response(['data' => $list]);
-                }
+        $posts = is_int($posts) ? $posts : array_column($posts, null, 'id');
+        $this->fakeInstagram(function ($request) use ($posts) {
+            if (is_int($posts)) {
+                return Http::response(['error' => ['message' => 'Instagram says no', 'code' => $posts]], 400);
             }
 
-            return Http::response(['error' => ['message' => 'Unexpected', 'code' => 1]], 500);
+            return Http::response(array_map(function (array $call) use ($posts) {
+                preg_match('/mentioned_media\.media_id\((\d+)\)/', urldecode($call['relative_url']), $id);
+                $post = $posts[$id[1]] ?? null;
+
+                return ['code' => $post ? 200 : 400, 'body' => json_encode($post ? ['mentioned_media' => $post] : ['error' => ['message' => 'Not a valid media ID', 'code' => 100]])];
+            }, json_decode($request->data()['batch'], true)));
         });
+    }
+
+    /** Meta's message: someone named this account in a post. */
+    protected function meta(array $value, string $account = '900', ?string $signature = null, string $field = 'mentions'): TestResponse
+    {
+        $body = (string) json_encode(['object' => 'instagram', 'entry' => [['id' => $account, 'time' => 1, 'changes' => [['field' => $field, 'value' => $value]]]]]);
+
+        return $this->call('POST', '/social-engagement/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => $signature ?? 'sha256='.hash_hmac('sha256', $body, 'app-secret')], $body);
+    }
+
+    /** These posts are on Instagram, and Meta told us about each. */
+    protected function posted(array ...$posts): void
+    {
+        $this->instagram($posts);
+        foreach ($posts as $post) {
+            $this->meta(['media_id' => (string) $post['id']])->assertOk();
+        }
     }
 }

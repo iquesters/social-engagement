@@ -46,7 +46,7 @@ final class SocialNotifications
             'sample' => $sample,
             'defaults' => ['email' => [
                 'subject' => 'Please connect Instagram again',
-                'body' => "Dear {{name}},\n\nInstagram no longer lets us read the posts that tag **{{organisation}}**. This happens after a password change, for example. The posts in your gallery stay.\n\n[Connect again]({{link}})\n\n{{organisation}}",
+                'body' => "Dear {{name}},\n\nInstagram no longer lets us read the posts that name **{{organisation}}**. This happens after a password change, for example. The posts in your gallery stay.\n\n[Connect again]({{link}})\n\n{{organisation}}",
             ]],
         ]);
     }

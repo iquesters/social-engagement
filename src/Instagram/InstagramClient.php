@@ -10,8 +10,8 @@ use Iquesters\SocialEngagement\Models\SocialAccount;
 use Iquesters\SocialEngagement\Support\Settings;
 
 /**
- * The Instagram API with Facebook Login: connecting an account, and the posts that tag it.
- * It only reads, so every call is safe to repeat. The account must be a business or creator
+ * The Instagram API with Facebook Login: connecting an account, and the posts that name it.
+ * It never posts or changes anything on Instagram, so every call is safe to repeat. The account must be a business or creator
  * one, linked to a Facebook Page. Tokens and the app secret go in the request's header or
  * body, never in an address, so no log can hold them.
  */
@@ -19,17 +19,20 @@ class InstagramClient
 {
     private const GRAPH = 'https://graph.facebook.com/';
 
-    /** To list the person's Pages, and read the posts that tag the account. */
-    private const SCOPES = ['pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_manage_comments'];
+    /** To list the person's Pages, be told about posts that name the account (pages_manage_metadata), and read those. */
+    private const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_comments'];
 
     private const POST_FIELDS = 'id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count,username';
 
     private const PAGE_FIELDS = 'id,access_token,instagram_business_account{id,username}';
 
-    private const PER_PAGE = 50;
-
     /** Graph error codes: the token or a permission is gone. */
-    private const STOPPED = [10, 102, 190];
+    private const STOPPED = [10, ...self::SIGNED_OUT];
+
+    private const SIGNED_OUT = [102, 190];
+
+    /** About one post: deleted, private, or it doesn't name the account. */
+    private const NOT_FOUND = 100;
 
     /** Whether the Meta app is set up (Modules > Settings). */
     public function ready(): bool
@@ -107,26 +110,45 @@ class InstagramClient
     }
 
     /**
-     * The posts that tag this account.
+     * Posts that name this account in their text, asked in one call.
      *
-     * @return array{posts: list<array<string, mixed>>, complete: bool} complete: the list was read to its end
+     * @param  list<string>  $mediaIds  at most 50
+     * @return array<string, array<string, mixed>|null> null: Instagram doesn't find it; left out: no answer about it
      */
-    public function tagged(SocialAccount $account, int $pages): array
+    public function mentioned(SocialAccount $account, array $mediaIds): array
     {
+        $calls = array_map(fn (string $id) => [
+            'method' => 'GET',
+            'relative_url' => Settings::conf()->graph_version.'/'.rawurlencode($account->external_id).'?'.http_build_query(['fields' => 'mentioned_media.media_id('.$id.'){'.self::POST_FIELDS.'}']),
+        ], $mediaIds);
+        $answers = (array) $this->post('', $account->access_token, ['batch' => json_encode($calls), 'include_headers' => 'false'])->json();
+
         $posts = [];
-        $after = null;
-        for ($page = 0; $page < $pages; $page++) {
-            $answer = $this->get(rawurlencode($account->external_id).'/tags', $account->access_token, ['fields' => self::POST_FIELDS, 'limit' => self::PER_PAGE, 'after' => $after]);
-            if (! is_array($answer->json('data'))) {
-                throw new InstagramFailed('Instagram gave no list of posts.');
+        foreach ($mediaIds as $i => $id) {
+            $body = json_decode((string) ($answers[$i]['body'] ?? ''), true);
+            $code = (int) ($body['error']['code'] ?? 0);
+            if (in_array($code, self::SIGNED_OUT, true)) {
+                throw new ConnectionStopped(mb_substr((string) ($body['error']['message'] ?? 'The access is gone.'), 0, 200));
             }
-            array_push($posts, ...array_values(array_filter($answer->json('data'), 'is_array')));
-            if (($after = $this->next($answer, $after)) === null) {
-                return ['posts' => $posts, 'complete' => true];
+            if (is_array($body['mentioned_media'] ?? null)) {
+                $posts[$id] = ['id' => $id] + $body['mentioned_media'];
+            } elseif ($code === self::NOT_FOUND) {
+                $posts[$id] = null;
             }
         }
 
-        return ['posts' => $posts, 'complete' => false];
+        return $posts;
+    }
+
+    /** From now on Meta tells our Webhook when someone names the Instagram account of this Page. */
+    public function subscribe(string $pageId, string $token): void
+    {
+        $this->post(rawurlencode($pageId).'/subscribed_apps', $token, ['subscribed_fields' => 'mentions']);
+    }
+
+    public function unsubscribe(string $pageId, string $token): void
+    {
+        $this->post(rawurlencode($pageId).'/subscribed_apps', $token, ['method' => 'delete']);
     }
 
     /** The next page's cursor; null at the end. The "next" address itself isn't used: it holds the token. */
@@ -153,6 +175,13 @@ class InstagramClient
         $query['appsecret_proof'] = hash_hmac('sha256', $token, Settings::conf()->facebook_app_secret);
 
         return $this->send(fn () => $this->http()->withToken($token)->get($this->address($path), array_filter($query, fn ($value) => $value !== null)));
+    }
+
+    private function post(string $path, string $token, array $body): Response
+    {
+        $body['appsecret_proof'] = hash_hmac('sha256', $token, Settings::conf()->facebook_app_secret);
+
+        return $this->send(fn () => $this->http()->withToken($token)->asForm()->post($this->address($path), $body));
     }
 
     /** @param  callable(): Response  $call */

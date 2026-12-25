@@ -9,7 +9,6 @@ use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Providers\BaseServiceProvider;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\SocialEngagement\Console\PrunePosts;
-use Iquesters\SocialEngagement\Console\ReadPosts;
 use Iquesters\SocialEngagement\Models\SocialAccount;
 use Iquesters\SocialEngagement\Models\SocialGallery;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
@@ -59,7 +58,7 @@ class SocialEngagementServiceProvider extends BaseServiceProvider
             'post_reported' => 'Reported an Instagram post',
         ]);
 
-        // A published event has its hashtag at once; the reader makes any that is missing.
+        // A published event has its hashtag at once; social-engagement:prune makes any that is missing.
         if (EventSubject::available()) {
             Event::saved(function (Event $event) {
                 try {
@@ -74,10 +73,9 @@ class SocialEngagementServiceProvider extends BaseServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ReadPosts::class, PrunePosts::class]);
+            $this->commands([PrunePosts::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
-            $schedule->command('social-engagement:read')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();
             $schedule->command('social-engagement:prune')->dailyAt('04:10')->withoutOverlapping()->onOneServer();
         });
     }

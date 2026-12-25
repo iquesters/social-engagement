@@ -2,14 +2,20 @@
 
 | Part | Does |
 |---|---|
-| `Instagram\InstagramClient` | Every call to Meta. Read only; tokens never in an address |
+| `Instagram\InstagramClient` | Every call to Meta. Never posts anything; tokens never in an address |
 | `Support\Connector` | Connect and disconnect (OAuth, with a secret that works once) |
 | `Support\Hashtags` | Makes, changes and ends hashtags |
-| `Support\Reader` | Reads the lists, matches, saves, deletes what is gone |
+| `Support\Webhook` | Meta's messages: checks the signature, queues `Jobs\ReadMention` for each post |
+| `Support\Reader` | Reads a post, matches, saves; checks older posts again; deletes what is gone |
 | `Support\Moderation` | Show, hide, report |
 | `Support\PublicGallery` | What visitors get |
 
-`social-engagement:read` runs every five minutes and reads once every `read_minutes`; `--now` reads at once. Photos and videos aren't copied: `media_url` is Instagram's own address. It stops working after a while, so each reading saves a fresh one for the posts it lists (the newest `read_pages` x 50 of each account). For older posts, or while a connection is broken, a picture can disappear: then show the text and the link.
+## From Instagram to the page
+1. Someone names a connected account in a post. Meta calls `POST /social-engagement/webhook`, signed with the app's secret.
+2. The queued job `ReadMention` reads that post (`mentioned_media`) and puts it in the gallery of the event with its hashtag. Instagram doesn't answer, or doesn't find it yet: up to 5 tries.
+3. Meta doesn't tell when a post is changed or deleted, and photos aren't copied: `media_url` is Instagram's own address, which runs out after some days. So when someone opens a gallery, the posts on that page that weren't looked at for 6 hours are asked about again, in one call. A post whose hashtag was taken out goes at once; one Instagram no longer finds goes once we haven't seen it for 24 hours.
+
+A mention in a comment, or a tag on the photo only, doesn't count.
 
 ## API
 `/api/social-engagement/v1/public/`

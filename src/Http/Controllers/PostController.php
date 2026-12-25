@@ -16,6 +16,7 @@ use Iquesters\SocialEngagement\Database\Seeders\SocialEngagementSeeder;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Support\EventSubject;
 use Iquesters\SocialEngagement\Support\Moderation;
+use Iquesters\SocialEngagement\Support\Reader;
 use Iquesters\SocialEngagement\Support\SocialAccess;
 
 /** Instagram posts of the organisation's galleries (generic table social-post-table): see, show, hide. */
@@ -63,9 +64,12 @@ class PostController extends Controller
     }
 
     /** The post itself, and what people reported. */
-    public function summary(Request $request, string $uid): View
+    public function summary(Request $request, Reader $reader, string $uid): View
     {
         $placement = $this->find($request, $uid);
+        if ($reader->check(collect([$placement->post]))) {
+            $placement = $this->find($request, $uid);
+        }
 
         return view('social-engagement::admin.post', ['row' => $this->one($placement), 'post' => $placement->post, 'reports' => $placement->reports()->with('user')->latest('id')->get()]);
     }

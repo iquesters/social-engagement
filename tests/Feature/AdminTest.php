@@ -11,7 +11,7 @@ use Iquesters\SocialEngagement\Models\SocialGallery;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Models\SocialPostReport;
-use Iquesters\SocialEngagement\Support\Reader;
+use Iquesters\SocialEngagement\Support\Webhook;
 use Iquesters\SocialEngagement\Tests\TestCase;
 
 class AdminTest extends TestCase
@@ -66,6 +66,7 @@ class AdminTest extends TestCase
     {
         $this->fakeInstagram([
             '*/oauth/access_token' => Http::sequence()->push(['access_token' => 'short-token'])->push(['access_token' => 'long-token']),
+            '*/subscribed_apps' => Http::response(['success' => true]),
             '*/me/accounts*' => Http::response(['data' => $pages]),
             '*/debug_token' => Http::response(['data' => ['granular_scopes' => [['scope' => 'pages_show_list'] + ($unlisted ? ['target_ids' => array_column([...$pages, ...$unlisted], 'id')] : [])]]]),
         ] + collect($unlisted)->mapWithKeys(fn (array $page) => ['*/'.$page['id'].'?*' => Http::response($page)])->all());
@@ -88,7 +89,7 @@ class AdminTest extends TestCase
         $this->gallery($club);
         $this->actingAs($this->memberOf($club, 'admin'));
         $address = "/social-engagement/gallery/{$club->uid}/connect";
-        $this->get($address)->assertOk()->assertSee('We only read posts that tag you');
+        $this->get($address)->assertOk()->assertSee('We only read posts that name you');
         $state = $this->goToFacebook($address);
         $this->facebook([
             ['id' => '1', 'access_token' => 'page-1', 'instagram_business_account' => ['id' => '55', 'username' => 'another']],
@@ -99,6 +100,8 @@ class AdminTest extends TestCase
         $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertRedirect('/social-engagement/gallery')->assertSessionHas('success', 'Connected: @BookClub.');
         $account = SocialAccount::for($club->id);
         $this->assertSame(['56', 'page-2', '2'], [$account->external_id, $account->access_token, $account->page_id]);
+        // Meta tells us about posts that name it.
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/2/subscribed_apps') && $request->data()['subscribed_fields'] === 'mentions' && $request->hasHeader('Authorization', 'Bearer page-2'));
         $this->assertStringNotContainsString('page-2', (string) DB::table('social_accounts')->value('access_token'));
         $this->assertStringNotContainsString('page-2', (string) json_encode($account));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'app-secret') || str_contains($request->url(), '-token'));
@@ -108,6 +111,7 @@ class AdminTest extends TestCase
 
         $this->postJson("/social-engagement/gallery/{$club->uid}/disconnect")->assertOk();
         $this->assertNull(SocialAccount::for($club->id));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/2/subscribed_apps') && ($request->data()['method'] ?? null) === 'delete');
         $this->assertDatabaseHas('activities', ['action' => 'social-engagement.disconnected', 'organisation_id' => $club->id]);
     }
 
@@ -157,7 +161,7 @@ class AdminTest extends TestCase
     public function test_a_super_admin_connects_the_platforms_account(): void
     {
         $this->makeOrganisation();
-        $this->actingAs($this->makeUser('super-admin'))->get('/social-engagement/gallery')->assertOk()->assertSee('/social-engagement/connect/callback');
+        $this->actingAs($this->makeUser('super-admin'))->get('/social-engagement/gallery')->assertOk()->assertSee('/social-engagement/connect/callback')->assertSee('/social-engagement/webhook')->assertSee((string) Webhook::verifyToken());
         $this->get('/social-engagement/platform/connect')->assertOk();
         $state = $this->goToFacebook('/social-engagement/platform/connect');
         $this->facebook([['id' => '1', 'access_token' => 'p', 'instagram_business_account' => ['id' => '900', 'username' => 'platform']]]);
@@ -171,8 +175,7 @@ class AdminTest extends TestCase
         $this->account();
         $this->gallery($club);
         $this->makeEvent($club);
-        $this->instagram(['900' => [$this->instagramPost('1', '@bookclub #'.SocialHashtag::query()->sole()->tag.' <script>alert(1)</script>')]]);
-        app(Reader::class)->read();
+        $this->posted($this->instagramPost('1', '@platform @bookclub #'.SocialHashtag::query()->sole()->tag.' <script>alert(1)</script>'));
         $placement = SocialPostPlacement::query()->sole();
         SocialPostReport::create(['placement_id' => $placement->id, 'reason' => 'mine', 'note' => 'Please', 'status' => 'open']);
         // Another by a member: the admin sees who.

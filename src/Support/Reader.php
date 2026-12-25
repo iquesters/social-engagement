@@ -2,8 +2,10 @@
 
 namespace Iquesters\SocialEngagement\Support;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\System\Traits\Loggable;
@@ -17,113 +19,141 @@ use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 
 /**
- * Reads the posts that tag the connected accounts and puts each into its event's gallery. A post
- * belongs there when it has:
- *   - the event's hashtag, in its text;
- *   - the organiser: tagged on the photo (only their own connected account can tell), or named in the text;
- *   - the platform's account, where the setting platform_tag_required asks for it: tagged, or named in the text.
+ * Puts a post into its event's gallery, once Meta told us about it (Webhook). A post belongs there
+ * when its text has:
+ *   - the event's hashtag;
+ *   - the organiser's Instagram name;
+ *   - the platform's, where the setting platform_tag_required asks for it.
  *
- * Only posts that match are saved. Reading twice changes nothing: a post and its place are saved
- * once, and what an admin hid stays hidden.
+ * Only posts that match are saved. Reading one twice changes nothing: a post and its place are
+ * saved once, and what an admin hid stays hidden. Meta doesn't tell when a post is changed or
+ * deleted, and its picture's address runs out: so the posts on a page someone opens are asked
+ * about again, when the last time is a while ago.
  */
 class Reader
 {
     use Loggable;
 
-    /** A post is deleted here once complete lists have been without it for this long: one odd answer deletes nothing. */
+    /** A post on a page someone opens is asked about again after this long (a picture's address works for days). */
+    private const CHECK_AFTER_HOURS = 6;
+
+    /** Between two tries, when Instagram doesn't answer. */
+    private const TRY_AGAIN_MINUTES = 10;
+
+    /** A post Instagram no longer finds is deleted here once we haven't seen it for this long: one odd answer deletes nothing. */
     private const GONE_AFTER_HOURS = 24;
 
     public function __construct(private readonly InstagramClient $instagram) {}
 
-    /** @return array{accounts: int, posts: int, new: int, gone: int} */
-    public function read(): array
+    /**
+     * Someone named this account in a post.
+     *
+     * @return bool false: Instagram doesn't find the post (yet)
+     *
+     * @throws InstagramFailed Instagram didn't answer: try later
+     */
+    public function mention(string $instagramId, string $mediaId): bool
     {
-        $counts = ['accounts' => 0, 'posts' => 0, 'new' => 0, 'gone' => 0];
-        Hashtags::refresh();
-        if (! $this->instagram->ready()) {
-            return $counts;
-        }
-        $started = now()->startOfSecond();
-        $galleries = SocialGallery::query()->where('active', true)->whereNotNull('handle')->get()->keyBy('organisation_id');
-        $accounts = SocialAccount::query()->where('status', SocialAccount::CONNECTED)
-            ->where(fn ($q) => $q->whereNull('organisation_id')->orWhereIn('organisation_id', $galleries->keys()))->orderBy('id')->get();
+        $found = true;
+        foreach (SocialAccount::query()->where('external_id', $instagramId)->where('status', SocialAccount::CONNECTED)->orderBy('id')->get() as $account) {
+            $posts = $this->ask($account, [$mediaId]);
+            if ($post = $posts[$mediaId] ?? null) {
+                $this->place($post, $account, SocialPost::query()->where('external_id', $mediaId)->first());
 
-        $found = [];
-        $seenBy = [];
-        $complete = [];
-        foreach ($accounts as $account) {
-            if (($list = $this->list($account)) === null) {
-                continue;
+                return true;
             }
-            $counts['accounts']++;
-            foreach ($list['posts'] as $post) {
-                if (is_scalar($post['id'] ?? null) && ($id = (string) $post['id']) !== '') {
-                    $found[$id] = $post + ['account_id' => $account->id];
-                    $seenBy[$id][(int) $account->organisation_id] = true; // 0: the platform's
-                }
-            }
-            if ($list['complete']) {
-                $complete[] = $account->id;
-            }
+            $found = $found && ! array_key_exists($mediaId, $posts);
         }
 
-        $hashtags = SocialHashtag::query()->whereNotNull('tag_in_use')->whereIn('organisation_id', $galleries->keys())->get()
-            ->toBase()->keyBy('tag_in_use'); // A plain collection: a model collection's only() looks for ids.
-        foreach (array_chunk($found, 200, true) as $chunk) {
-            $known = SocialPost::query()->whereIn('external_id', array_map('strval', array_keys($chunk)))->get()->keyBy('external_id');
-            foreach ($chunk as $id => $post) {
-                $new = $this->place($post, $known->get((string) $id), $hashtags, $galleries, $seenBy[$id], $started);
-                if ($new !== null) {
-                    $counts['posts']++;
-                    $counts['new'] += $new;
-                }
-            }
-        }
-        $counts['gone'] = $this->deleteGone($complete, $started);
-
-        return $counts;
+        return $found;
     }
 
-    /** @return array{posts: list<array<string, mixed>>, complete: bool}|null null: not read this time */
-    private function list(SocialAccount $account): ?array
+    /**
+     * The posts someone is about to see: those not looked at for a while are read again.
+     *
+     * @param  Collection<int, SocialPost>  $posts
+     * @return bool whether anything was read or deleted: load them again
+     */
+    public function check(Collection $posts): bool
+    {
+        $due = $posts->filter(fn (SocialPost $post) => (! $post->last_seen_at || $post->last_seen_at->lt(now()->subHours(self::CHECK_AFTER_HOURS)))
+            // One visitor asks; the others see what is there.
+            && Cache::add('social-engagement.checked.'.$post->id, true, now()->addMinutes(self::TRY_AGAIN_MINUTES)));
+        if ($due->isEmpty() || ! $this->instagram->ready()) {
+            return false;
+        }
+        $accounts = SocialAccount::query()->where('status', SocialAccount::CONNECTED)
+            ->where(fn (Builder $q) => $q->whereNull('organisation_id')->orWhereIn('id', $due->pluck('account_id')->filter()))->get();
+        $platform = $accounts->firstWhere('organisation_id', null);
+
+        $changed = false;
+        foreach ($due->groupBy(fn (SocialPost $post) => ($accounts->firstWhere('id', $post->account_id) ?? $platform)?->id ?? 0) as $accountId => $group) {
+            if (! $account = $accounts->firstWhere('id', $accountId)) {
+                continue; // Nobody is connected any more: the posts stay as they are.
+            }
+            try {
+                $answers = $this->ask($account, $group->pluck('external_id')->all());
+            } catch (InstagramFailed) {
+                continue; // Noted by ask(); tried again at a later visit.
+            }
+            foreach ($group as $post) {
+                if ($answer = $answers[$post->external_id] ?? null) {
+                    $this->place($answer, $account, $post);
+                    $changed = true;
+                } elseif (array_key_exists($post->external_id, $answers) && (! $post->last_seen_at || $post->last_seen_at->lt(now()->subHours(self::GONE_AFTER_HOURS)))) {
+                    // Deleted on Instagram, made private, or our name was taken out.
+                    $post->delete();
+                    $changed = true;
+                }
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
+     * @param  list<string>  $mediaIds
+     * @return array<string, array<string, mixed>|null> null: Instagram doesn't find it; left out: no answer about it
+     *
+     * @throws InstagramFailed
+     */
+    private function ask(SocialAccount $account, array $mediaIds): array
     {
         try {
-            $list = $this->instagram->tagged($account, (int) Settings::conf()->read_pages);
+            $posts = $this->instagram->mentioned($account, $mediaIds);
             $account->update(['last_read_at' => now(), 'last_error' => null, 'updated_by' => Author::SYSTEM]);
 
-            return $list;
+            return $posts;
         } catch (ConnectionStopped $e) {
             $account->update(['status' => SocialAccount::BROKEN, 'last_error' => $e->getMessage(), 'updated_by' => Author::SYSTEM]);
             static::logWarning('An Instagram connection stopped', ['account' => $account->uid, 'organisation_id' => $account->organisation_id, 'error' => $e->getMessage()]);
             SocialNotifications::connectionStopped($account);
+
+            return [];
         } catch (InstagramFailed $e) {
-            // Tried again at the next turn.
             $account->update(['last_error' => $e->getMessage(), 'updated_by' => Author::SYSTEM]);
             static::logWarning('Instagram posts were not read', ['account' => $account->uid, 'error' => $e->getMessage()]);
-        }
 
-        return null;
+            throw $e;
+        }
     }
 
-    /**
-     * @param  Collection<string, SocialHashtag>  $hashtags
-     * @param  Collection<int, SocialGallery>  $galleries
-     * @param  array<int, true>  $seenBy  organisation id (0: the platform) => its account is tagged
-     * @return int|null how many galleries it is new in; null: it isn't ours
-     */
-    private function place(array $post, ?SocialPost $known, Collection $hashtags, Collection $galleries, array $seenBy, Carbon $now): ?int
+    /** Saves it where it belongs, and takes it away where its hashtag was taken out. */
+    private function place(array $post, SocialAccount $account, ?SocialPost $known): void
     {
         $caption = is_string($post['caption'] ?? null) ? $post['caption'] : '';
         $tags = Caption::hashtags($caption);
-        $matches = $hashtags->only($tags)->filter(fn (SocialHashtag $hashtag) => $this->belongs($caption, $hashtag, $galleries, $seenBy));
+        $galleries = SocialGallery::query()->where('active', true)->whereNotNull('handle')->get()->keyBy('organisation_id');
+        $matches = SocialHashtag::query()->whereIn('tag_in_use', $tags)->where('active_until', '>', now())->whereIn('organisation_id', $galleries->keys())->get()
+            ->filter(fn (SocialHashtag $hashtag) => self::belongs($caption, (string) $galleries->get($hashtag->organisation_id)?->handle));
         $link = self::address($post['permalink'] ?? null, 'instagram.com');
         if (! $link || (! $known && $matches->isEmpty())) {
-            return null;
+            return;
         }
 
-        return DB::transaction(function () use ($post, $known, $caption, $tags, $matches, $galleries, $link, $now) {
+        DB::transaction(function () use ($post, $account, $known, $caption, $tags, $matches, $galleries, $link) {
             $saved = SocialPost::query()->updateOrCreate(['external_id' => (string) $post['id']], [
-                'account_id' => $post['account_id'],
+                'account_id' => $account->id,
                 'permalink' => $link,
                 'media_type' => mb_substr(is_string($post['media_type'] ?? null) ? $post['media_type'] : 'IMAGE', 0, 32),
                 'media_url' => self::address($post['media_url'] ?? null),
@@ -133,7 +163,7 @@ class Reader
                 'like_count' => isset($post['like_count']) ? max(0, (int) $post['like_count']) : null,
                 'comments_count' => isset($post['comments_count']) ? max(0, (int) $post['comments_count']) : null,
                 'posted_at' => self::time($post['timestamp'] ?? null),
-                'last_seen_at' => $now,
+                'last_seen_at' => now(),
                 'updated_by' => Author::SYSTEM,
             ] + ($known ? [] : Author::system()));
 
@@ -142,35 +172,22 @@ class Reader
                 SocialPostPlacement::query()->where('post_id', $saved->id)->whereIn('status', [SocialPostPlacement::SHOWN, SocialPostPlacement::WAITING])
                     ->whereIn('hashtag_id', SocialHashtag::query()->whereNotIn('tag', $tags)->select('id'))->delete();
             }
-            $new = 0;
             foreach ($matches as $hashtag) {
-                $new += (int) SocialPostPlacement::query()->firstOrCreate(['post_id' => $saved->id, 'hashtag_id' => $hashtag->id], [
+                SocialPostPlacement::query()->firstOrCreate(['post_id' => $saved->id, 'hashtag_id' => $hashtag->id], [
                     'organisation_id' => $hashtag->organisation_id,
                     'status' => $galleries->get($hashtag->organisation_id)->approve_first ? SocialPostPlacement::WAITING : SocialPostPlacement::SHOWN,
-                ] + Author::system())->wasRecentlyCreated;
+                ] + Author::system());
             }
-
-            return $new;
+            if ($saved->placements()->doesntExist()) {
+                $saved->delete();
+            }
         });
     }
 
-    /**
-     * @param  Collection<int, SocialGallery>  $galleries
-     * @param  array<int, true>  $seenBy
-     */
-    private function belongs(string $caption, SocialHashtag $hashtag, Collection $galleries, array $seenBy): bool
+    private static function belongs(string $caption, string $organiser): bool
     {
-        $organiser = isset($seenBy[$hashtag->organisation_id]) || Caption::names($caption, (string) $galleries->get($hashtag->organisation_id)?->handle);
-        $platform = ! Settings::platformTagRequired() || isset($seenBy[0]) || Caption::names($caption, Settings::platformHandle());
-
-        return $organiser && $platform;
-    }
-
-    /** Deleted on Instagram, made private, or no longer tagging us: deleted here too. So are posts that show nowhere. */
-    private function deleteGone(array $accountIds, Carbon $started): int
-    {
-        return SocialPost::query()->whereIn('account_id', $accountIds)->where('last_seen_at', '<', $started->copy()->subHours(self::GONE_AFTER_HOURS))->delete()
-            + SocialPost::query()->whereDoesntHave('placements')->delete();
+        return Caption::names($caption, $organiser)
+            && (! Settings::platformTagRequired() || Caption::names($caption, Settings::platformHandle()));
     }
 
     /** Only a normal https address (of this site) is ever put on a page. */

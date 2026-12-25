@@ -5,6 +5,11 @@ use Iquesters\Foundation\Support\Uid;
 use Iquesters\SocialEngagement\Http\Controllers\GalleryController;
 use Iquesters\SocialEngagement\Http\Controllers\HashtagController;
 use Iquesters\SocialEngagement\Http\Controllers\PostController;
+use Iquesters\SocialEngagement\Http\Controllers\WebhookController;
+
+// Meta's messages; no session, sign-in or CSRF (signed).
+Route::get('social-engagement/webhook', [WebhookController::class, 'verify'])->name('social-engagement.webhook');
+Route::post('social-engagement/webhook', [WebhookController::class, 'receive']);
 
 // Super-admins and org-admins; the controllers limit them to their organisations.
 Route::middleware(['web', 'auth', 'ensure.social.manager'])->prefix('social-engagement')->name('social-engagement.')->group(function () {

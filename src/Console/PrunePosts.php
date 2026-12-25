@@ -6,12 +6,13 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\SocialEngagement\Models\SocialPost;
+use Iquesters\SocialEngagement\Support\Hashtags;
 use Iquesters\SocialEngagement\Support\Settings;
 
 /**
  * Deletes posts post_keep_days after they were posted on Instagram (Modules > Settings >
  * social-engagement; 0: never), with where they showed and their reports. One whose event's
- * hashtag still works stays: it would only be read again.
+ * hashtag still works stays. Hashtags are brought up to date first: those past their time end.
  */
 class PrunePosts extends Command
 {
@@ -23,6 +24,9 @@ class PrunePosts extends Command
 
     public function handle(): int
     {
+        if (Settings::on() && ! $this->option('dry-run')) {
+            Hashtags::refresh();
+        }
         $days = (int) Settings::conf()->post_keep_days;
         if ($days <= 0) {
             $this->info('Posts are kept (post_keep_days is 0).');

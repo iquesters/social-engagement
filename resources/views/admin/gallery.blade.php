@@ -8,7 +8,7 @@
         <div class="card-body">
             <h5 class="fs-6 mb-1">Instagram gallery of {{ $organisation->name }}</h5>
             <p class="text-muted small mb-2">
-                People post on Instagram{{ $platform !== '' ? ', tag @'.$platform.' on the photo' : '' }} and write your name and the event's hashtag in the caption. Their posts show on the event's page.
+                People post on Instagram and write {{ $platform !== '' ? '@'.$platform.', ' : '' }}your name and the event's hashtag in the caption. Their posts show on the event's page.
             </p>
             @if (! $on)
                 <div class="alert alert-info small py-2">Instagram galleries aren't switched on for this platform yet. You can fill this in already.</div>
@@ -26,12 +26,15 @@
         </div>
     </div>
 
+    {{-- Not needed while every post must name the platform's account: that one tells us about it. --}}
+    @if ($platform === '' || $account)
     <div class="card border-0 shadow-sm">
         <div class="card-body">
-            <h6 class="fs-6 mb-1">Connect Instagram{{ $platform !== '' ? ' (optional)' : '' }}</h6>
-            <p class="text-muted small mb-3">With your own account connected, a post also counts when people tag you on the photo instead of writing your name.</p>
+            <h6 class="fs-6 mb-1">Connect Instagram</h6>
+            <p class="text-muted small mb-3">Instagram then tells us when someone names you in a post.</p>
             @include('social-engagement::admin.connection', ['connectUrl' => route('social-engagement.gallery.connect', $organisation->uid), 'disconnectFormId' => $disconnectFormId, 'entityUid' => $organisation->uid])
         </div>
     </div>
+    @endif
 </div>
 @endsection

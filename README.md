@@ -7,8 +7,10 @@ Instagram galleries for organisations and their events: people post with the eve
 It needs all three:
 
 1. the **event's hashtag** in the caption;
-2. the **organiser**: their Instagram name in the caption, or tagged on the photo when they connected their own account;
-3. the **platform's account**, tagged on the photo or named in the caption (setting `platform_tag_required`).
+2. the **organiser's Instagram name** in the caption;
+3. the **platform's Instagram name** in the caption (setting `platform_tag_required`).
+
+Meta tells the app about each post that names a connected account (a webhook); nothing asks Instagram on a timer.
 
 ## Install
 
@@ -18,7 +20,7 @@ php artisan migrate
 php artisan social-engagement:seed
 ```
 
-The scheduler must run (`social-engagement:read`, `social-engagement:prune`). Works with `iquesters/event`; with `iquesters/notifications` the admins also get emails.
+A queue worker must run (it reads the posts), and the scheduler (`social-engagement:prune`, once a day). Meta needs a public HTTPS address: see [Setting up the Meta app](docs/developer/meta-app.md). Works with `iquesters/event`; with `iquesters/notifications` the admins also get emails.
 
 ## Docs
 

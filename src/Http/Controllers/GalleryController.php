@@ -24,6 +24,7 @@ use Iquesters\SocialEngagement\Support\Hashtags;
 use Iquesters\SocialEngagement\Support\Settings;
 use Iquesters\SocialEngagement\Support\SocialAccess;
 use Iquesters\SocialEngagement\Support\SocialForms;
+use Iquesters\SocialEngagement\Support\Webhook;
 
 /** Instagram gallery: the settings of the header's organisation, and connecting Instagram (a super-admin with none chosen: the platform's). */
 class GalleryController extends Controller
@@ -36,7 +37,7 @@ class GalleryController extends Controller
     {
         $user = $request->user();
         if (SocialAccess::isPlatformAdmin($user) && ! app(OrganisationContext::class)->id($user)) {
-            return view('social-engagement::admin.platform', $this->connection(null) + ['formId' => SocialForms::DISCONNECT_PLATFORM, 'on' => Settings::on(), 'returnTo' => Connector::returnTo()]);
+            return view('social-engagement::admin.platform', $this->connection(null) + ['formId' => SocialForms::DISCONNECT_PLATFORM, 'on' => Settings::on(), 'returnTo' => Connector::returnTo(), 'webhook' => Webhook::address(), 'verifyToken' => Webhook::verifyToken()]);
         }
 
         return $this->forHeaderOrganisation($request, SocialAccess::organisationIds($user), 'Instagram gallery', function (Organisation $organisation) {

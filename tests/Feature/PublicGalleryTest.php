@@ -11,7 +11,6 @@ use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Models\SocialPostReport;
 use Iquesters\SocialEngagement\Support\Hashtags;
 use Iquesters\SocialEngagement\Support\Moderation;
-use Iquesters\SocialEngagement\Support\Reader;
 use Iquesters\SocialEngagement\Tests\TestCase;
 
 class PublicGalleryTest extends TestCase
@@ -31,8 +30,7 @@ class PublicGalleryTest extends TestCase
         $this->gallery($this->club = $this->makeOrganisation());
         $this->event = $this->makeEvent($this->club);
         $this->tag = SocialHashtag::query()->sole()->tag;
-        $this->instagram(['900' => [$this->instagramPost('1', "@bookclub #{$this->tag}"), $this->instagramPost('2', "@bookclub #{$this->tag}")]]);
-        app(Reader::class)->read();
+        $this->posted($this->instagramPost('1', "@platform @bookclub #{$this->tag}"), $this->instagramPost('2', "@platform @bookclub #{$this->tag}"));
     }
 
     private function shown(?Event $event = null): ?array
@@ -46,7 +44,7 @@ class PublicGalleryTest extends TestCase
         $this->assertSame(2, $data['total']);
         $this->assertSame('https://www.instagram.com/p/2/', $data['posts'][0]['url']);
         $this->assertSame(['@platform', '@bookclub', '#'.$this->tag], [$data['how_to']['platform'], $data['how_to']['organiser'], $data['how_to']['hashtag']]);
-        $this->assertStringContainsString('tag @platform on the photo', $data['how_to']['text']);
+        $this->assertStringContainsString('write @platform @bookclub #'.$this->tag.' in the caption', $data['how_to']['text']);
         $this->assertNotEmpty($data['disclaimer']);
         $this->assertCount(5, $data['report_reasons']);
         $this->assertStringNotContainsString('token', (string) json_encode($data));
@@ -55,8 +53,7 @@ class PublicGalleryTest extends TestCase
     public function test_after_a_change_the_posts_of_both_hashtags_show_once(): void
     {
         Hashtags::change(SocialHashtag::query()->sole(), 'clubparty');
-        $this->instagram(['900' => [$this->instagramPost('1', "@bookclub #{$this->tag} #clubparty"), $this->instagramPost('2', "@bookclub #{$this->tag}"), $this->instagramPost('3', '@bookclub #clubparty')]]);
-        app(Reader::class)->read();
+        $this->posted($this->instagramPost('1', "@platform @bookclub #{$this->tag} #clubparty"), $this->instagramPost('2', "@platform @bookclub #{$this->tag}"), $this->instagramPost('3', '@platform @bookclub #clubparty'));
         $this->assertSame([3, '#clubparty'], [$this->shown()['total'], $this->shown()['how_to']['hashtag']]);
     }
 
@@ -95,7 +92,7 @@ class PublicGalleryTest extends TestCase
         $placement = SocialPostPlacement::query()->where('status', SocialPostPlacement::REPORTED)->sole();
         $this->assertSame([$member->id, $member->id], [(int) SocialPostReport::query()->sole()->user_id, (int) SocialPostReport::query()->sole()->created_by]);
         // Read again: still hidden.
-        app(Reader::class)->read();
+        $this->meta(['media_id' => $placement->post->external_id])->assertOk();
         $this->assertSame(1, $this->shown()['total']);
 
         // Kept by an admin: the next report tells them, and doesn't hide it by itself.

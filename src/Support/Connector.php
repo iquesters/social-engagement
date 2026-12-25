@@ -14,7 +14,7 @@ use Iquesters\SocialEngagement\Models\SocialGallery;
 /**
  * "Connect Instagram": the admin goes to Facebook's page, allows it there, and comes back with a
  * code that works once. The account they manage must be the one named in the settings. Optional
- * for an organisation while posts tag the platform's account too.
+ * for an organisation while posts name the platform's account too.
  */
 class Connector
 {
@@ -65,6 +65,9 @@ class Connector
             throw new InstagramFailed('You gave access to @'.implode(', @', array_slice(array_column($accounts, 'username'), 0, 3)).', but your Instagram name here is @'.$handle.'. Change the name, or connect with the other account.');
         }
 
+        // Before it is saved: without it no post would ever come.
+        $this->instagram->subscribe($match['page_id'], $match['access_token']);
+
         return DB::transaction(function () use ($match, $organisationId) {
             $account = SocialAccount::query()->where('organisation_id', $organisationId)->lockForUpdate()->first() ?? new SocialAccount(['organisation_id' => $organisationId]);
             $account->fill($match + ['status' => SocialAccount::CONNECTED, 'last_error' => null, 'last_read_at' => null])->save();
@@ -77,12 +80,22 @@ class Connector
     /** The access is deleted here. Posts already in the gallery stay. */
     public function disconnect(?int $organisationId): void
     {
-        DB::transaction(function () use ($organisationId) {
-            foreach (SocialAccount::query()->where('organisation_id', $organisationId)->get() as $account) {
+        $accounts = SocialAccount::query()->where('organisation_id', $organisationId)->get();
+        DB::transaction(function () use ($accounts, $organisationId) {
+            foreach ($accounts as $account) {
                 ActivityLog::record('social-engagement.disconnected', $account, ['account' => $account->username], $organisationId);
                 $account->delete();
             }
         });
+        foreach ($accounts as $account) {
+            if (SocialAccount::query()->where('page_id', $account->page_id)->doesntExist()) {
+                try {
+                    $this->instagram->unsubscribe($account->page_id, $account->access_token);
+                } catch (InstagramFailed) {
+                    // Then Meta's messages about it are left unread: no account is connected.
+                }
+            }
+        }
     }
 
     /** The address to enter in the Meta app too ("Valid OAuth redirect URIs"). */

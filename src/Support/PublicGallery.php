@@ -58,9 +58,13 @@ final class PublicGallery
     /** @param  Builder<SocialHashtag>  $hashtags */
     private static function page(Builder $hashtags, int $page, ?array $howTo): ?array
     {
-        $posts = SocialPost::query()
+        $load = fn () => SocialPost::query()
             ->whereHas('placements', fn (Builder $q) => $q->where('status', SocialPostPlacement::SHOWN)->whereIn('hashtag_id', $hashtags->select('id')))
             ->orderByDesc('posted_at')->orderByDesc('id')->paginate(self::PER_PAGE, ['*'], 'page', $page);
+        $posts = $load();
+        if (app(Reader::class)->check($posts->getCollection())) {
+            $posts = $load();
+        }
         if ($posts->total() === 0 && ! $howTo) {
             return null;
         }
@@ -99,7 +103,7 @@ final class PublicGallery
             'hashtag' => '#'.$hashtag->tag,
             'organiser' => '@'.$gallery->handle,
             'platform' => $platform !== '' ? '@'.$platform : null,
-            'text' => 'Post on Instagram'.($platform !== '' ? ", tag @{$platform} on the photo," : '')." and write @{$gallery->handle} #{$hashtag->tag} in the caption. Your post then shows here and you agree to that by using the hashtag. You can take it back any time: remove the hashtag, or use Report.",
+            'text' => 'Post on Instagram and write '.($platform !== '' ? "@{$platform} " : '')."@{$gallery->handle} #{$hashtag->tag} in the caption. Your post then shows here and you agree to that by using the hashtag. You can take it back any time: remove the hashtag, or use Report.",
         ];
     }
 

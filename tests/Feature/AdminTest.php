@@ -12,7 +12,7 @@ use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Models\SocialPostReport;
-use Iquesters\SocialEngagement\Support\Hashtags;
+use Iquesters\SocialEngagement\Support\Moderation;
 use Iquesters\SocialEngagement\Support\Webhook;
 use Iquesters\SocialEngagement\Tests\TestCase;
 
@@ -57,11 +57,12 @@ class AdminTest extends TestCase
 
         $row = $this->getJson('/social-engagement/hashtags/data')->assertOk()->json('response_schema.data.0');
         $this->assertSame('Annual Reunion', $row['event']);
-        $this->putJson("/social-engagement/hashtags/{$row['uid']}", ['tag' => '#OurParty'])->assertOk()->assertJsonPath('data.hashtag', '#ourparty');
-        $this->assertDatabaseHas('activities', ['action' => 'social-engagement.hashtag_changed', 'organisation_id' => $club->id]);
+        // Nobody changes it: people may have posted with it already.
+        $this->putJson("/social-engagement/hashtags/{$row['uid']}", ['tag' => 'ourparty'])->assertNotFound();
+        $this->assertSame($row['hashtag'], '#'.SocialHashtag::query()->sole()->tag);
 
         $stranger = $this->memberOf($this->makeOrganisation('Other'), 'admin');
-        $this->actingAs($stranger)->putJson("/social-engagement/hashtags/{$row['uid']}", ['tag' => 'mine123'])->assertNotFound();
+        $this->actingAs($stranger)->getJson("/social-engagement/hashtags/data/{$row['uid']}")->assertNotFound();
         $this->getJson('/social-engagement/hashtags/data')->assertOk()->assertJsonPath('response_schema.data', []);
     }
 
@@ -215,7 +216,7 @@ class AdminTest extends TestCase
         $this->gallery($club);
         $event = $this->makeEvent($club);
         $old = SocialHashtag::query()->sole();
-        Hashtags::change($old, 'clubparty');
+        $this->secondHashtag($old, 'clubparty');
         $this->posted($this->instagramPost('1', "@platform @bookclub #{$old->tag} #clubparty"), $this->instagramPost('2', '@platform @bookclub #clubparty'));
         $this->actingAs($this->memberOf($club, 'admin'));
         $shown = fn (): int => $this->getJson("/api/social-engagement/v1/public/events/{$event->uid}/gallery")->assertOk()->json('response_schema.data.total');
@@ -230,6 +231,57 @@ class AdminTest extends TestCase
         $this->assertSame([4, 0], [SocialPostPlacement::query()->count(), $shown()]);
         $this->postJson("/social-engagement/posts/{$place->uid}/show")->assertOk();
         $this->assertSame(1, $shown());
+    }
+
+    public function test_a_new_report_on_a_kept_post_can_be_closed_with_show(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->account();
+        $this->gallery($club);
+        $this->makeEvent($club);
+        $this->posted($this->instagramPost('1', '@platform @bookclub #'.SocialHashtag::query()->sole()->tag));
+        $this->actingAs($this->memberOf($club, 'admin'));
+        $place = SocialPostPlacement::query()->sole();
+        $canShow = fn (): string => $this->getJson('/social-engagement/posts/data')->assertOk()->json('response_schema.data.0.can_show');
+        $report = fn () => Moderation::report($place->post, 'other', null, $this->makeUser()->id);
+        $this->assertSame('0', $canShow());
+
+        $report();
+        $this->postJson("/social-engagement/posts/{$place->uid}/show")->assertOk()->assertJsonPath('data.can_show', '0');
+        $report();
+        $this->assertSame([SocialPostPlacement::SHOWN, '1'], [$place->fresh()->status, $canShow()]);
+        $this->postJson("/social-engagement/posts/{$place->uid}/show")->assertOk()->assertJsonPath('data.can_show', '0');
+        $this->assertSame('0', $canShow());
+        $this->assertSame(0, SocialPostReport::query()->where('status', SocialPostReport::OPEN)->count());
+    }
+
+    public function test_a_waiting_post_instagram_does_not_find_opens_and_comes_back(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->account();
+        $this->gallery($club, 'bookclub', ['approve_first' => true]);
+        $this->makeEvent($club);
+        $this->posted($post = $this->instagramPost('1', '@platform @bookclub #'.SocialHashtag::query()->sole()->tag, ['timestamp' => now()->toIso8601String()]));
+        $this->actingAs($this->memberOf($club, 'admin'));
+        $place = SocialPostPlacement::query()->sole();
+        $listed = fn (): int => count($this->getJson('/social-engagement/posts/data')->assertOk()->json('response_schema.data'));
+
+        $this->instagram([]);
+        $this->travel(7)->hours();
+        $this->get("/social-engagement/posts/{$place->uid}/summary")->assertOk()->assertSee('@platform @bookclub');
+        $this->assertNotNull($place->post->fresh()->missing_since);
+        $this->assertSame(0, $listed());
+        // Found again a day later, when the list is opened.
+        $this->instagram([$post]);
+        $this->travel(25)->hours();
+        $this->assertSame(1, $listed());
+        $this->assertSame(SocialPostPlacement::WAITING, $place->fresh()->status);
+        // Gone for a day, twice: deleted.
+        $this->instagram([]);
+        $this->travel(4)->days();
+        $this->get("/social-engagement/posts/{$place->uid}/summary")->assertOk();
+        $this->travel(25)->hours();
+        $this->assertSame([0, 0], [$listed(), SocialPost::query()->count()]);
     }
 
     public function test_an_admin_fetches_the_posts_with_a_gap_and_a_limit(): void

@@ -3,35 +3,21 @@
 namespace Iquesters\SocialEngagement\Support;
 
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Iquesters\Event\Models\Event;
-use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Support\Author;
 use Iquesters\SocialEngagement\Models\SocialGallery;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
 
 /**
  * One hashtag for each event, made from its title and year. Two events never share one while both
- * are in use (social_hashtags.tag_in_use is unique). A changed hashtag keeps working beside the new
- * one: people may have posted with it already.
+ * are in use (social_hashtags.tag_in_use is unique). It is never changed, also not when the event
+ * gets another title: people may have posted with it already.
  */
 final class Hashtags
 {
-    public const MAX = 60;
-
     /** Words of a title that say nothing. */
     private const SMALL = ['the', 'a', 'an', 'of', 'and', 'for', 'at', 'in', 'on', 'to', 'with'];
-
-    /** From what was typed to what is saved: lower case, without #. Null: Instagram wouldn't take it. */
-    public static function normalise(?string $typed): ?string
-    {
-        $tag = mb_strtolower(preg_replace('/^[#＃]+/u', '', trim((string) $typed)) ?? '');
-
-        // Letters, numbers and _, and at least one that isn't a number.
-        return preg_match('/^[\p{L}\p{M}\p{N}_]{3,'.self::MAX.'}$/Du', $tag) && preg_match('/\p{L}/u', $tag) ? $tag : null;
-    }
 
     /** The hashtags of every active event of the organisations with a gallery; those past their time end. */
     public static function refresh(): void
@@ -131,41 +117,5 @@ final class Hashtags
         preg_match_all('/[a-z0-9]+/', str_replace(["'", '’'], '', Str::lower(Str::ascii($text))), $found);
 
         return array_values(array_diff($found[0], self::SMALL));
-    }
-
-    /** The organisers' own choice. The one before keeps counting until it ends. */
-    public static function change(SocialHashtag $hashtag, string $typed): SocialHashtag
-    {
-        $tag = self::normalise($typed) ?? throw ValidationException::withMessages(['tag' => 'Use 3 to '.self::MAX.' letters and numbers, with at least one letter and no spaces.']);
-
-        try {
-            return DB::transaction(function () use ($hashtag, $tag) {
-                $hashtag = SocialHashtag::query()->lockForUpdate()->findOrFail($hashtag->id);
-                if ($hashtag->status !== SocialHashtag::CURRENT) {
-                    throw ValidationException::withMessages(['tag' => 'This hashtag was replaced or has ended. Open the list again.']);
-                }
-                if ($tag === $hashtag->tag) {
-                    return $hashtag;
-                }
-                $hashtag->update(['status' => SocialHashtag::OLD]);
-                // Back to one this event had: the same row, so its posts stay with it.
-                $own = SocialHashtag::query()->where('tag_in_use', $tag)->where('subject_type', $hashtag->subject_type)->where('subject_uid', $hashtag->subject_uid)->first();
-                $own?->update(['status' => SocialHashtag::CURRENT]);
-                $new = $own ?? SocialHashtag::create([
-                    'organisation_id' => $hashtag->organisation_id,
-                    'subject_type' => $hashtag->subject_type,
-                    'subject_uid' => $hashtag->subject_uid,
-                    'tag' => $tag,
-                    'tag_in_use' => $tag,
-                    'status' => SocialHashtag::CURRENT,
-                    'active_until' => $hashtag->active_until,
-                ]);
-                ActivityLog::recordChange('social-engagement.hashtag_changed', $new, ['tag' => [$hashtag->tag, $tag]]);
-
-                return $new;
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['tag' => 'Another event already uses #'.$tag.'. Try adding your organisation\'s name or the year.']);
-        }
     }
 }

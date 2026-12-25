@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Iquesters\Organisation\Models\Organisation;
 
-/** The hashtag of an event (subject_type, subject_uid): made by Hashtags, changed by its organisers. */
+/** The hashtag of an event (subject_type, subject_uid): made by Hashtags, never changed. */
 class SocialHashtag extends SocialModel
 {
     protected $table = 'social_hashtags';
@@ -19,11 +19,9 @@ class SocialHashtag extends SocialModel
 
     public const CURRENT = 'current';
 
-    public const OLD = 'old';
-
     public const ENDED = 'ended';
 
-    public const STATUSES = [self::CURRENT => 'In use', self::OLD => 'Replaced', self::ENDED => 'Ended'];
+    public const STATUSES = [self::CURRENT => 'In use', self::ENDED => 'Ended'];
 
     /** @return BelongsTo<Organisation, $this> */
     public function organisation(): BelongsTo

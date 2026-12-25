@@ -48,9 +48,7 @@ class SocialEngagementSeeder extends BaseSeeder
                         'entity' => 'social_hashtags',
                         'data_url' => '/social-engagement/hashtags/data',
                         'history' => true,
-                        'record' => [
-                            ['form' => SocialForms::HASHTAG, 'mode' => 'view', 'title' => 'Hashtag', 'when' => ['can_change' => '1']],
-                        ],
+                        'record' => [['form' => SocialForms::HASHTAG, 'mode' => 'view', 'title' => 'Hashtag']],
                         'dt-options' => [
                             'columns' => [
                                 ['data' => 'event', 'title' => 'Event', 'visible' => true],

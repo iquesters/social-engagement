@@ -3,7 +3,7 @@
 ## Switch it on
 1. Choose your organisation at the top of the page and open **Social Engagement > Photo gallery**.
 2. Tick **Show the photo gallery on our event pages**, enter your Instagram name and save.
-3. **Event hashtags** lists the hashtag of each coming event. Open one to change it. Posts with the old hashtag still count.
+3. **Event hashtags** lists the hashtag of each coming event. It is made when the event is published and can't be changed.
 
 Tell people: *write the platform's Instagram name, yours and the hashtag in the caption*, from a public account. The event's page shows the exact words.
 

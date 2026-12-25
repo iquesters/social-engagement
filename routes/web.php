@@ -27,7 +27,6 @@ Route::middleware(['web', 'auth', 'ensure.social.manager'])->prefix('social-enga
     // Event hashtags (generic table social-hashtag-table).
     Route::get('hashtags/data', [HashtagController::class, 'data'])->name('hashtags.data');
     Route::get('hashtags/data/{uid}', [HashtagController::class, 'record'])->where('uid', Uid::PATTERN)->name('hashtags.record');
-    Route::put('hashtags/{uid}', [HashtagController::class, 'update'])->where('uid', Uid::PATTERN)->name('hashtags.update');
 
     // Instagram posts (generic table social-post-table).
     Route::get('posts', [PostController::class, 'index'])->name('posts');

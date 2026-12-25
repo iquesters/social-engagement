@@ -9,7 +9,6 @@ use Iquesters\SocialEngagement\Database\Seeders\SocialEngagementSeeder;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Models\SocialPostReport;
-use Iquesters\SocialEngagement\Support\Hashtags;
 use Iquesters\SocialEngagement\Support\Moderation;
 use Iquesters\SocialEngagement\Tests\TestCase;
 
@@ -46,7 +45,7 @@ class PublicGalleryTest extends TestCase
         $this->assertSame(['@platform', '@bookclub', '#'.$this->tag], [$data['how_to']['platform'], $data['how_to']['organiser'], $data['how_to']['hashtag']]);
         $this->assertSame("Post on Instagram with @platform @bookclub #{$this->tag} and your photo shows here.", $data['how_to']['text']);
         $this->assertSame([5, 2, 'image', 'instagram'], [$data['posts'][0]['likes'], $data['posts'][0]['comments'], $data['posts'][0]['type'], $data['posts'][0]['source']]);
-        $this->assertSame([$data['fetched_at'], $data['fetched_at']], array_column($data['posts'], 'fetched_at'));
+        $this->assertSame(max(array_column($data['posts'], 'fetched_at')), $data['fetched_at']);
         $this->assertCount(5, $data['report_reasons']);
         $this->assertStringNotContainsString('token', (string) json_encode($data));
     }
@@ -77,9 +76,9 @@ class PublicGalleryTest extends TestCase
         $this->getJson('/api/social-engagement/v1/public/events/'.$this->event->uid.'/gallery?page=2')->assertOk()->assertJsonCount(2, 'response_schema.data.posts');
     }
 
-    public function test_after_a_change_the_posts_of_both_hashtags_show_once(): void
+    public function test_the_posts_of_both_hashtags_show_once(): void
     {
-        Hashtags::change(SocialHashtag::query()->sole(), 'clubparty');
+        $this->secondHashtag(SocialHashtag::query()->sole(), 'clubparty');
         $this->posted($this->instagramPost('1', "@platform @bookclub #{$this->tag} #clubparty"), $this->instagramPost('2', "@platform @bookclub #{$this->tag}"), $this->instagramPost('3', '@platform @bookclub #clubparty'));
         $this->assertSame([3, '#clubparty'], [$this->shown()['total'], $this->shown()['how_to']['hashtag']]);
     }

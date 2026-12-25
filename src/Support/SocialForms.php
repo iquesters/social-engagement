@@ -22,7 +22,7 @@ final class SocialForms
     /** Disconnect the platform's account. */
     public const DISCONNECT = 'social-disconnect-platform';
 
-    /** An event's hashtag ({uid} = the hashtag). */
+    /** An event's hashtag, to look at only. */
     public const HASHTAG = 'social-hashtag';
 
     /** Show or hide a post ({uid} = its place in a gallery). */
@@ -62,15 +62,11 @@ final class SocialForms
 
     public static function hashtag(): array
     {
+        $text = fn (string $id, string $label): array => ['id' => $id, 'label' => $label, 'type' => 'text'];
+
         return [
-            'endpoint' => '/social-engagement/hashtags/{uid}',
-            'method' => 'PUT',
-            'submitButtonLabel' => 'Save hashtag',
-            'allowEdit' => true,
-            'modes' => ['edit' => ['allowCancel' => true, 'allowDelete' => false], 'view' => ['allowDelete' => false]],
-            'fields' => [
-                ['id' => 'tag', 'label' => 'Hashtag', 'type' => 'text', 'required' => true, 'maxLength' => Hashtags::MAX + 1, 'helperText' => 'Letters and numbers, without spaces. Posts with the old hashtag still count.'],
-            ],
+            'modes' => ['view' => ['method' => 'GET', 'endpoint' => '/social-engagement/hashtags/data/{uid}', 'allowEdit' => false, 'allowDelete' => false]],
+            'fields' => [$text('event', 'Event'), $text('hashtag', 'Hashtag'), $text('status_label', 'Status'), $text('until', 'Works until')],
         ];
     }
 

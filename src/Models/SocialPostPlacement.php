@@ -35,7 +35,7 @@ class SocialPostPlacement extends SocialModel
 
     /**
      * This post's places in the same event's gallery, this one too: it has more than one when the
-     * event's hashtag was changed and the post has both.
+     * event got another hashtag (moved to a later day, its own taken meanwhile) and the post has both.
      *
      * @return Builder<SocialPostPlacement>
      */

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Iquesters\Event\Models\Event;
+use Iquesters\Organisation\Models\Organisation;
 use Iquesters\SocialEngagement\Instagram\InstagramFailed;
 use Iquesters\SocialEngagement\Jobs\ReadMentionJob;
 use Iquesters\SocialEngagement\Models\SocialAccount;
@@ -291,6 +292,29 @@ class ReaderTest extends TestCase
         $this->assertSame(0, SocialPost::query()->count());
         $this->artisan('social-engagement:prune')->assertSuccessful();
         $this->assertSame([SocialHashtag::ENDED, null], [SocialHashtag::query()->sole()->status, SocialHashtag::query()->sole()->tag_in_use]);
+    }
+
+    public function test_an_earlier_events_posts_stay_there_when_a_later_event_gets_its_hashtag(): void
+    {
+        $this->travelTo('2027-02-01 10:00:00');
+        $tag = $this->club();
+        $first = SocialHashtag::query()->sole();
+        $this->posted($old = $this->instagramPost('1', "@platform @bookclub {$tag}"));
+        SocialPostPlacement::query()->sole()->update(['status' => SocialPostPlacement::HIDDEN]);
+        $this->travel(40)->days();
+        $this->artisan('social-engagement:prune')->assertSuccessful();
+        // The same title and year: the hashtag is free again.
+        $later = $this->makeEvent(Organisation::query()->findOrFail($first->organisation_id));
+        $new = SocialHashtag::query()->where('subject_uid', $later->uid)->sole();
+        $this->assertSame($first->tag, $new->tag);
+
+        $this->instagram([$old, $this->instagramPost('2', "@platform @bookclub {$tag}")]);
+        app(Reader::class)->fetch(SocialPost::query()->get());
+        $this->assertSame([$first->id], SocialPostPlacement::query()->pluck('hashtag_id')->all());
+        // A new post with it is the later event's, also when it is read again.
+        $this->meta(['media_id' => '2'])->assertOk();
+        app(Reader::class)->fetch(SocialPost::query()->get());
+        $this->assertSame([$first->id, $new->id], SocialPostPlacement::query()->orderBy('id')->pluck('hashtag_id')->all());
     }
 
     public function test_old_posts_are_deleted_after_the_days_set(): void

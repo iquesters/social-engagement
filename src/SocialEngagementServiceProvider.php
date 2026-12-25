@@ -52,7 +52,6 @@ class SocialEngagementServiceProvider extends BaseServiceProvider
             'gallery_changed' => 'Changed the photo gallery settings',
             'connected' => 'Connected Instagram',
             'disconnected' => 'Disconnected Instagram',
-            'hashtag_changed' => 'Changed the hashtag of an event',
             'post_shown' => 'Showed an Instagram post',
             'post_hidden' => 'Hid an Instagram post',
             'post_reported' => 'Reported an Instagram post',

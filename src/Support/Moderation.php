@@ -49,11 +49,11 @@ final class Moderation
             foreach ($post->placements()->where('status', SocialPostPlacement::SHOWN)->lockForUpdate()->get() as $placement) {
                 $first = ! $placement->reports()->where('status', SocialPostReport::OPEN)->exists();
                 $placement->reports()->create(['user_id' => $userId, 'reason' => $reason, 'note' => $note, 'status' => SocialPostReport::OPEN]);
-                if (! $placement->checked_at) {
+                if ($hides = ! $placement->checked_at) {
                     $placement->update(['status' => SocialPostPlacement::REPORTED]);
                 }
                 ActivityLog::record('social-engagement.post_reported', $placement, ['reason' => $reason]);
-                if ($first) {
+                if ($hides || $first) {
                     $told[] = $placement;
                 }
             }

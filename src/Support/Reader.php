@@ -198,7 +198,12 @@ class Reader
                     SocialPostPlacement::query()->where('post_id', $saved->id)->update(['checked_at' => null]);
                 }
             }
+            // An event of before had this hashtag: its posts stay there.
+            $before = $known ? SocialPostPlacement::query()->where('post_id', $saved->id)->with('hashtag')->get()->pluck('hashtag') : collect();
             foreach ($matches as $hashtag) {
+                if ($before->contains(fn (SocialHashtag $had) => $had->tag === $hashtag->tag && $had->subject_uid !== $hashtag->subject_uid)) {
+                    continue;
+                }
                 $place = SocialPostPlacement::query()->firstOrCreate(['post_id' => $saved->id, 'hashtag_id' => $hashtag->id], [
                     'organisation_id' => $hashtag->organisation_id,
                     'status' => $galleries->get($hashtag->organisation_id)->approve_first ? SocialPostPlacement::WAITING : SocialPostPlacement::SHOWN,

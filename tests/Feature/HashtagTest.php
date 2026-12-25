@@ -2,7 +2,6 @@
 
 namespace Iquesters\SocialEngagement\Tests\Feature;
 
-use Illuminate\Validation\ValidationException;
 use Iquesters\Event\Models\Event;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\Support\Hashtags;
@@ -45,35 +44,19 @@ class HashtagTest extends TestCase
         $this->assertSame(0, SocialHashtag::query()->count());
     }
 
-    public function test_a_change_keeps_the_old_one_counting_and_can_go_back(): void
+    public function test_an_event_whose_hashtag_was_taken_after_it_ended_gets_another(): void
     {
+        $this->travelTo('2027-02-01 10:00:00');
         $this->settings();
         $this->gallery($club = $this->makeOrganisation());
-        $old = $this->of($this->makeEvent($club));
+        $old = $this->of($first = $this->makeEvent($club));
+        $this->travel(40)->days();
+        Hashtags::refresh();
+        // A later event with the same title and year.
+        $this->assertSame($old->tag, $this->of($this->makeEvent($club))->tag);
 
-        $new = Hashtags::change($old, '#BookClubParty');
-        $this->assertSame('bookclubparty', $new->tag);
-        $this->assertSame([SocialHashtag::OLD, $old->tag], [$old->fresh()->status, $old->fresh()->tag_in_use]);
-
-        $this->assertTrue(Hashtags::change($new, $old->tag)->is($old));
-        $this->assertSame(2, SocialHashtag::query()->count());
-    }
-
-    public function test_a_taken_or_unusable_hashtag_is_refused(): void
-    {
-        $this->settings();
-        $this->gallery($club = $this->makeOrganisation());
-        $first = $this->of($this->makeEvent($club, ['title' => 'Picnic']));
-        $second = $this->of($this->makeEvent($club, ['title' => 'Quiz']));
-        foreach ([$first->tag, 'two words', '2027', 'ab', '<b>x</b>', str_repeat('a', 61)] as $typed) {
-            try {
-                Hashtags::change($second->fresh(), $typed);
-                $refused = false;
-            } catch (ValidationException) {
-                $refused = true;
-            }
-            $this->assertTrue($refused, "Accepted: {$typed}");
-            $this->assertSame(SocialHashtag::CURRENT, $second->fresh()->status);
-        }
+        $first->update(['starts_at' => now()->addWeek()]);
+        $this->assertNotSame($old->tag, $this->of($first)->tag);
+        $this->assertSame(SocialHashtag::ENDED, $old->fresh()->status);
     }
 }

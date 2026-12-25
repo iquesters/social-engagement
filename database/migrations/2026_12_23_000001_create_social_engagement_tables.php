@@ -39,7 +39,7 @@ return new class extends Migration
             $table->string('tag', 100);
             // The same while it is in use, else empty: two events never share one at the same time.
             $table->string('tag_in_use', 100)->nullable()->unique();
-            // current (shown to people), old (replaced, its posts still count), ended.
+            // current (shown to people), ended.
             $table->string('status', 16)->default('current');
             $table->timestamp('active_until')->nullable();
             $table->index(['subject_type', 'subject_uid', 'status']);

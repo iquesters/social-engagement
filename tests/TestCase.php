@@ -22,6 +22,7 @@ use Iquesters\Organisation\Support\OrganisationRoles;
 use Iquesters\SocialEngagement\Enums\Module;
 use Iquesters\SocialEngagement\Models\SocialAccount;
 use Iquesters\SocialEngagement\Models\SocialGallery;
+use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\SocialEngagementServiceProvider;
 use Iquesters\SocialEngagement\Tests\Fixtures\User;
 use Iquesters\UserInterface\UserInterfaceServiceProvider;
@@ -138,6 +139,14 @@ abstract class TestCase extends Orchestra
     protected function gallery(Organisation $organisation, string $handle = 'bookclub', array $more = []): SocialGallery
     {
         return SocialGallery::create($more + ['organisation_id' => $organisation->id, 'active' => true, 'handle' => $handle]);
+    }
+
+    /** The event has this hashtag now, and the one before still counts. */
+    protected function secondHashtag(SocialHashtag $before, string $tag): SocialHashtag
+    {
+        $before->update(['status' => SocialHashtag::ENDED]);
+
+        return SocialHashtag::create(['tag' => $tag, 'tag_in_use' => $tag, 'status' => SocialHashtag::CURRENT] + $before->only(['organisation_id', 'subject_type', 'subject_uid', 'active_until']));
     }
 
     /** The platform's connected account. */

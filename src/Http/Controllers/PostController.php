@@ -13,7 +13,9 @@ use Iquesters\Foundation\Support\LocalTime;
 use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\SocialEngagement\Database\Seeders\SocialEngagementSeeder;
+use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
+use Iquesters\SocialEngagement\Models\SocialPostReport;
 use Iquesters\SocialEngagement\Support\EventSubject;
 use Iquesters\SocialEngagement\Support\Moderation;
 use Iquesters\SocialEngagement\Support\Reader;
@@ -23,6 +25,9 @@ use Iquesters\SocialEngagement\Support\SocialAccess;
 class PostController extends Controller
 {
     use ListsRows;
+
+    /** Posts asked about in one call: Instagram takes no more. */
+    private const READ_AGAIN = 50;
 
     private const TONES = [
         SocialPostPlacement::SHOWN => 'success',
@@ -40,9 +45,14 @@ class PostController extends Controller
         return redirect()->route('ui.list', $table);
     }
 
-    public function data(Request $request): JsonResponse
+    public function data(Request $request, Reader $reader): JsonResponse
     {
-        $query = $this->scoped($request);
+        // Those Instagram didn't find a day ago: found now, they are back in the list.
+        $reader->check(SocialPost::query()->whereNotNull('missing_since')
+            ->whereHas('placements', fn (Builder $q) => $q->whereIn('organisation_id', SocialAccess::shownOrganisationIds($request->user())))
+            ->oldest('missing_since')->limit(self::READ_AGAIN)->get());
+
+        $query = $this->scoped($request)->whereHas('post', fn (Builder $q) => $q->whereNull('missing_since'));
         if (isset(SocialPostPlacement::STATUSES[$status = self::text($request, 'status')])) {
             $query->where('status', $status);
         }
@@ -97,7 +107,7 @@ class PostController extends Controller
     private function scoped(Request $request): Builder
     {
         return SocialPostPlacement::query()->with(['post', 'hashtag'])->whereIn('organisation_id', SocialAccess::shownOrganisationIds($request->user()))
-            ->whereHas('post', fn (Builder $q) => $q->whereNull('missing_since'));
+            ->withExists(['reports as reported' => fn (Builder $q) => $q->where('status', SocialPostReport::OPEN)]);
     }
 
     private function one(SocialPostPlacement $placement): array
@@ -120,7 +130,8 @@ class PostController extends Controller
             'status_label' => MasterList::label(SocialPostPlacement::STATUS_LIST, $placement->status),
             'status_tone' => self::TONES[$placement->status] ?? 'secondary',
             'when' => LocalTime::show($placement->post->posted_at ?? $placement->created_at, 'datetime') ?: null,
-            'can_show' => $placement->status === SocialPostPlacement::SHOWN ? '0' : '1',
+            // Also a post that shows, while a report is open: Show closes it.
+            'can_show' => $placement->status === SocialPostPlacement::SHOWN && ! $placement->getAttribute('reported') ? '0' : '1',
             'can_hide' => $placement->status === SocialPostPlacement::HIDDEN ? '0' : '1',
         ];
     }

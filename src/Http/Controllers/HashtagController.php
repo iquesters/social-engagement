@@ -11,7 +11,6 @@ use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\Support\EventSubject;
-use Iquesters\SocialEngagement\Support\Hashtags;
 use Iquesters\SocialEngagement\Support\SocialAccess;
 
 /** Event hashtags (generic table social-hashtag-table). */
@@ -40,14 +39,6 @@ class HashtagController extends Controller
         return ApiResponse::success(self::row($hashtag, EventSubject::titles([$hashtag])));
     }
 
-    public function update(Request $request, string $uid): JsonResponse
-    {
-        $data = $request->validate(['tag' => ['required', 'string', 'max:'.(Hashtags::MAX + 1)]]);
-        $hashtag = Hashtags::change($this->scoped($request)->where('uid', $uid)->firstOrFail(), $data['tag']);
-
-        return response()->json(['success' => true, 'message' => 'The hashtag is now #'.$hashtag->tag.'.', 'data' => self::row($hashtag, EventSubject::titles([$hashtag]))]);
-    }
-
     /** @return Builder<SocialHashtag> */
     private function scoped(Request $request): Builder
     {
@@ -62,7 +53,6 @@ class HashtagController extends Controller
             'uid' => $hashtag->uid,
             // The opened record's title.
             'name' => self::plain($titles[$hashtag->subject_uid] ?? '#'.$hashtag->tag),
-            'tag' => $hashtag->tag,
             'hashtag' => '#'.$hashtag->tag,
             'event' => self::plain($titles[$hashtag->subject_uid] ?? 'Deleted event'),
             'posts' => (int) $hashtag->getAttribute('posts'),
@@ -70,7 +60,6 @@ class HashtagController extends Controller
             'status_label' => MasterList::label(SocialHashtag::STATUS_LIST, $hashtag->status),
             'status_tone' => $hashtag->status === SocialHashtag::CURRENT ? 'success' : 'secondary',
             'until' => LocalTime::show($hashtag->active_until, 'date') ?: null,
-            'can_change' => $hashtag->status === SocialHashtag::CURRENT ? '1' : '0',
         ];
     }
 }

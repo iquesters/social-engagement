@@ -140,10 +140,14 @@ class InstagramClient
         return $posts;
     }
 
-    /** From now on Meta tells our Webhook when someone names the Instagram account of this Page. */
+    /**
+     * From now on Meta tells our Webhook when someone names the Instagram account of this Page.
+     * This call takes only Page fields ("mentions" is refused): any one links the Page to the app,
+     * and what is sent is chosen in the Meta app (Webhooks, Instagram, mentions).
+     */
     public function subscribe(string $pageId, string $token): void
     {
-        $this->post(rawurlencode($pageId).'/subscribed_apps', $token, ['subscribed_fields' => 'mentions']);
+        $this->post(rawurlencode($pageId).'/subscribed_apps', $token, ['subscribed_fields' => 'feed']);
     }
 
     public function unsubscribe(string $pageId, string $token): void

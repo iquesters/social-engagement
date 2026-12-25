@@ -101,7 +101,7 @@ class AdminTest extends TestCase
         $account = SocialAccount::for($club->id);
         $this->assertSame(['56', 'page-2', '2'], [$account->external_id, $account->access_token, $account->page_id]);
         // Meta tells us about posts that name it.
-        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/2/subscribed_apps') && $request->data()['subscribed_fields'] === 'mentions' && $request->hasHeader('Authorization', 'Bearer page-2'));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/2/subscribed_apps') && $request->data()['subscribed_fields'] === 'feed' && $request->hasHeader('Authorization', 'Bearer page-2'));
         $this->assertStringNotContainsString('page-2', (string) DB::table('social_accounts')->value('access_token'));
         $this->assertStringNotContainsString('page-2', (string) json_encode($account));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'app-secret') || str_contains($request->url(), '-token'));

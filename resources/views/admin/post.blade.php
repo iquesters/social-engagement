@@ -19,7 +19,7 @@
     <ul class="small mb-0">
         @foreach ($reports as $report)
             <li>{{ \Iquesters\Foundation\Support\MasterList::label(\Iquesters\SocialEngagement\Models\SocialPostReport::REASON_LIST, $report->reason) }}{{ $report->note ? ': '.$report->note : '' }}
-                <span class="text-muted">({{ \Iquesters\Foundation\Support\MasterList::label(\Iquesters\SocialEngagement\Models\SocialPostReport::STATUS_LIST, $report->status) }}, {{ \Iquesters\Foundation\Support\LocalTime::show($report->created_at, 'datetime') }})</span></li>
+                <span class="text-muted">({{ $report->by() }}, {{ \Iquesters\Foundation\Support\MasterList::label(\Iquesters\SocialEngagement\Models\SocialPostReport::STATUS_LIST, $report->status) }}, {{ \Iquesters\Foundation\Support\LocalTime::show($report->created_at, 'datetime') }})</span></li>
         @endforeach
     </ul>
 @endif

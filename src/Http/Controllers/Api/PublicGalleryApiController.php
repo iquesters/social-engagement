@@ -13,7 +13,7 @@ use Iquesters\SocialEngagement\Models\SocialPostReport;
 use Iquesters\SocialEngagement\Support\Moderation;
 use Iquesters\SocialEngagement\Support\PublicGallery;
 
-/** The gallery for the website and the apps. No sign-in needed; signed in, also of members-only events. */
+/** The gallery for the website and the apps. No sign-in needed to look; signed in, also of members-only events. */
 class PublicGalleryApiController extends Controller
 {
     /** Data is null when the event has no gallery (or can't be seen by this person): show nothing. */
@@ -27,7 +27,7 @@ class PublicGalleryApiController extends Controller
         return ApiResponse::success(PublicGallery::ofOrganisation($uid, $this->page($request)), 'Gallery.');
     }
 
-    /** "Report or remove": anyone, also without an account. */
+    /** "Report": signed in only, so the admins see who. */
     public function report(Request $request, string $uid): JsonResponse
     {
         $data = $request->validate([
@@ -36,7 +36,7 @@ class PublicGalleryApiController extends Controller
         ]);
         // The same answer when it is no longer shown: that is what they asked for.
         if ($post = PublicGallery::post($uid)) {
-            Moderation::report($post, $data['reason'], $data['note'] ?? null, ($id = $this->viewer($request)?->getAuthIdentifier()) ? (int) $id : null);
+            Moderation::report($post, $data['reason'], $data['note'] ?? null, (int) $request->user()->getAuthIdentifier());
         }
 
         return ApiResponse::success(null, 'Thank you. The organisers will look at it.');

@@ -132,6 +132,16 @@ class ReaderTest extends TestCase
         $this->assertSame(0, $this->read()['accounts']);
     }
 
+    public function test_each_reading_gives_a_fresh_picture_address(): void
+    {
+        $tag = $this->club();
+        foreach (['old', 'new'] as $address) {
+            $this->instagram(['900' => [$this->instagramPost('1', "@bookclub {$tag}", ['media_url' => "https://scontent.cdninstagram.com/{$address}.jpg"])]]);
+            $this->read();
+        }
+        $this->assertSame('https://scontent.cdninstagram.com/new.jpg', SocialPost::query()->sole()->media_url);
+    }
+
     public function test_every_page_is_read_and_no_token_is_in_an_address(): void
     {
         $tag = $this->club();

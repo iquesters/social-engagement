@@ -67,7 +67,7 @@ class PostController extends Controller
     {
         $placement = $this->find($request, $uid);
 
-        return view('social-engagement::admin.post', ['row' => $this->one($placement), 'post' => $placement->post, 'reports' => $placement->reports()->latest('id')->get()]);
+        return view('social-engagement::admin.post', ['row' => $this->one($placement), 'post' => $placement->post, 'reports' => $placement->reports()->with('user')->latest('id')->get()]);
     }
 
     public function show(Request $request, string $uid): JsonResponse

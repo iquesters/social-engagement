@@ -8,7 +8,7 @@ use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Models\SocialPostReport;
 
-/** Showing and hiding posts, and "Report or remove". */
+/** Showing and hiding posts, and "Report". */
 final class Moderation
 {
     public static function show(SocialPostPlacement $placement): void
@@ -41,7 +41,7 @@ final class Moderation
      * Hidden at once, everywhere, until an admin has looked. When they kept it once, a later report
      * only tells them: otherwise anyone could keep a post away by reporting it again and again.
      */
-    public static function report(SocialPost $post, string $reason, ?string $note, ?int $userId): void
+    public static function report(SocialPost $post, string $reason, ?string $note, int $userId): void
     {
         $told = DB::transaction(function () use ($post, $reason, $note, $userId) {
             $told = [];

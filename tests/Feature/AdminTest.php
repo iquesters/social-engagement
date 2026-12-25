@@ -61,13 +61,14 @@ class AdminTest extends TestCase
         $this->getJson('/social-engagement/hashtags/data')->assertOk()->assertJsonPath('response_schema.data', []);
     }
 
-    /** The person's Facebook Pages, once they come back with a code. */
-    private function facebook(array $pages): void
+    /** The person's Facebook Pages, once they come back with a code; $unlisted: chosen, but left out of Facebook's list. */
+    private function facebook(array $pages, array $unlisted = []): void
     {
         $this->fakeInstagram([
             '*/oauth/access_token' => Http::sequence()->push(['access_token' => 'short-token'])->push(['access_token' => 'long-token']),
             '*/me/accounts*' => Http::response(['data' => $pages]),
-        ]);
+            '*/debug_token' => Http::response(['data' => ['granular_scopes' => [['scope' => 'pages_show_list'] + ($unlisted ? ['target_ids' => array_column([...$pages, ...$unlisted], 'id')] : [])]]]),
+        ] + collect($unlisted)->mapWithKeys(fn (array $page) => ['*/'.$page['id'].'?*' => Http::response($page)])->all());
     }
 
     /** Continue to Facebook; gives the secret that must come back. */
@@ -108,6 +109,24 @@ class AdminTest extends TestCase
         $this->postJson("/social-engagement/gallery/{$club->uid}/disconnect")->assertOk();
         $this->assertNull(SocialAccount::for($club->id));
         $this->assertDatabaseHas('activities', ['action' => 'social-engagement.disconnected', 'organisation_id' => $club->id]);
+    }
+
+    public function test_a_chosen_page_left_out_of_facebooks_list_is_asked_directly(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->gallery($club);
+        $this->actingAs($this->memberOf($club, 'admin'));
+        $state = $this->goToFacebook("/social-engagement/gallery/{$club->uid}/connect");
+        $this->facebook(
+            [['id' => '701', 'access_token' => 'page-1', 'instagram_business_account' => ['id' => '55', 'username' => 'another']]],
+            [['id' => '702', 'access_token' => 'page-2', 'instagram_business_account' => ['id' => '56', 'username' => 'bookclub']]],
+        );
+
+        $this->get("/social-engagement/connect/callback?code=abc&state={$state}")->assertSessionHas('success', 'Connected: @bookclub.');
+        $account = SocialAccount::for($club->id);
+        $this->assertSame(['56', 'page-2', '702'], [$account->external_id, $account->access_token, $account->page_id]);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/701?'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'app-secret') || str_contains($request->url(), '-token'));
     }
 
     public function test_a_wrong_answer_connects_nothing(): void
@@ -156,15 +175,18 @@ class AdminTest extends TestCase
         app(Reader::class)->read();
         $placement = SocialPostPlacement::query()->sole();
         SocialPostReport::create(['placement_id' => $placement->id, 'reason' => 'mine', 'note' => 'Please', 'status' => 'open']);
+        // Another by a member: the admin sees who.
+        $member = $this->memberOf($club);
+        $this->actingAs($member)->postJson('/api/social-engagement/v1/public/posts/'.$placement->post->uid.'/report', ['reason' => 'other'])->assertOk();
 
         $stranger = $this->memberOf($this->makeOrganisation('Other'), 'admin');
         $this->actingAs($stranger)->postJson("/social-engagement/posts/{$placement->uid}/hide")->assertNotFound();
         $this->get("/social-engagement/posts/{$placement->uid}/summary")->assertNotFound();
 
-        $this->actingAs($this->memberOf($club, 'admin'))->getJson('/social-engagement/posts/data?status=shown')->assertOk()->assertJsonPath('response_schema.data.0.username', '@someone');
-        $this->get("/social-engagement/posts/{$placement->uid}/summary")->assertOk()->assertSee('It is my post')->assertDontSee('<script>alert(1)</script>', false);
+        $this->actingAs($this->memberOf($club, 'admin'))->getJson('/social-engagement/posts/data?status=reported')->assertOk()->assertJsonPath('response_schema.data.0.username', '@someone');
+        $this->get("/social-engagement/posts/{$placement->uid}/summary")->assertOk()->assertSee('It is my post')->assertSee('(Deleted user, ', false)->assertSee('('.$member->name.', ', false)->assertDontSee('<script>alert(1)</script>', false);
         $this->postJson("/social-engagement/posts/{$placement->uid}/hide")->assertOk()->assertJsonPath('data.status', 'hidden');
-        $this->assertSame('removed', SocialPostReport::query()->sole()->status);
+        $this->assertSame(['removed', 'removed'], SocialPostReport::query()->pluck('status')->all());
         $this->postJson("/social-engagement/posts/{$placement->uid}/show")->assertOk()->assertJsonPath('data.status', 'shown');
         $this->assertDatabaseHas('activities', ['action' => 'social-engagement.post_hidden', 'organisation_id' => $club->id]);
         $this->get('/social-engagement/posts')->assertRedirect();

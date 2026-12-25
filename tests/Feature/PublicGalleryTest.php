@@ -84,11 +84,16 @@ class PublicGalleryTest extends TestCase
     public function test_a_report_hides_a_post_until_an_admin_has_looked(): void
     {
         $report = '/api/social-engagement/v1/public/posts/'.$this->shown()['posts'][0]['uid'].'/report';
+        // Only someone signed in.
+        $this->postJson($report, ['reason' => 'other'])->assertUnauthorized();
+        $this->assertSame(0, SocialPostReport::query()->count());
+        $member = $this->makeUser();
+        $this->actingAs($member);
         $this->postJson($report, ['reason' => 'because'])->assertStatus(422);
         $this->postJson($report, ['reason' => 'in_photo', 'note' => 'Please remove'])->assertOk();
         $this->assertSame(1, $this->shown()['total']);
         $placement = SocialPostPlacement::query()->where('status', SocialPostPlacement::REPORTED)->sole();
-        $this->assertSame(0, (int) SocialPostReport::query()->sole()->created_by);
+        $this->assertSame([$member->id, $member->id], [(int) SocialPostReport::query()->sole()->user_id, (int) SocialPostReport::query()->sole()->created_by]);
         // Read again: still hidden.
         app(Reader::class)->read();
         $this->assertSame(1, $this->shown()['total']);
@@ -102,6 +107,7 @@ class PublicGalleryTest extends TestCase
 
     public function test_reports_are_limited(): void
     {
+        $this->actingAs($this->makeUser());
         $url = '/api/social-engagement/v1/public/posts/'.$this->event->uid.'/report';
         for ($i = 0; $i < 5; $i++) {
             $this->postJson($url, ['reason' => 'other'])->assertOk();

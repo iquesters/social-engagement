@@ -17,5 +17,5 @@ Route::prefix('public')->name('public.')->group(function () {
         Route::get('events/{uid}/gallery', [PublicGalleryApiController::class, 'event'])->where('uid', Uid::PATTERN)->name('events.gallery');
         Route::get('organisations/{uid}/gallery', [PublicGalleryApiController::class, 'organisation'])->where('uid', Uid::PATTERN)->name('organisations.gallery');
     });
-    Route::post('posts/{uid}/report', [PublicGalleryApiController::class, 'report'])->where('uid', Uid::PATTERN)->middleware('throttle:5,1,social-report')->name('posts.report');
+    Route::post('posts/{uid}/report', [PublicGalleryApiController::class, 'report'])->where('uid', Uid::PATTERN)->middleware(['auth:sanctum', 'throttle:5,1,social-report'])->name('posts.report');
 });

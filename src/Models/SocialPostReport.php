@@ -2,9 +2,15 @@
 
 namespace Iquesters\SocialEngagement\Models;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Iquesters\Foundation\Support\Author;
 
-/** "Report or remove" on a post: why, and what an admin did. */
+/**
+ * "Report" on a post: who and why, and what an admin did.
+ *
+ * @property int|null $user_id
+ */
 class SocialPostReport extends SocialModel
 {
     protected $table = 'social_post_reports';
@@ -37,5 +43,16 @@ class SocialPostReport extends SocialModel
     public function placement(): BelongsTo
     {
         return $this->belongsTo(SocialPostPlacement::class, 'placement_id');
+    }
+
+    /** @return BelongsTo<Model, $this> who reported; empty: the account was deleted */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(config('auth.providers.users.model'), 'user_id');
+    }
+
+    public function by(): string
+    {
+        return $this->user_id === null ? 'Deleted user' : Author::name($this->user_id, $this->user?->name);
     }
 }

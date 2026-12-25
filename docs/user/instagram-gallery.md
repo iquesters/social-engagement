@@ -13,7 +13,7 @@ With your own account connected, a post also counts when people tag you on the p
 ## Show and hide posts
 **Instagram posts** lists what was found. *Hide this post* keeps it away for good, until you show it again. With *Wait until we approve them*, new posts wait here for you.
 
-A post someone reported is hidden at once. Look at it and choose *Show* or *Hide*. After you choose *Show*, a later report only tells you, and doesn't hide it again by itself.
+A post someone reported is hidden at once. Only people signed in to Shoz can report, and you see who did. Look at it and choose *Show* or *Hide*. After you choose *Show*, a later report only tells you, and doesn't hide it again by itself.
 
 ## When a post disappears
 - The person took the hashtag out, or deleted the post (within about a day).

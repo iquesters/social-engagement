@@ -24,6 +24,8 @@ class InstagramClient
 
     private const POST_FIELDS = 'id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count,username';
 
+    private const PAGE_FIELDS = 'id,access_token,instagram_business_account{id,username}';
+
     private const PER_PAGE = 50;
 
     /** Graph error codes: the token or a permission is gone. */
@@ -59,24 +61,49 @@ class InstagramClient
         $short = $this->token($app + ['redirect_uri' => $returnTo, 'code' => $code]);
         $long = $this->token($app + ['grant_type' => 'fb_exchange_token', 'fb_exchange_token' => $short]);
 
-        $accounts = [];
+        $pages = [];
         $after = null;
         do {
-            $answer = $this->get('me/accounts', $long, ['fields' => 'id,access_token,instagram_business_account{id,username}', 'limit' => 100, 'after' => $after]);
+            $answer = $this->get('me/accounts', $long, ['fields' => self::PAGE_FIELDS, 'limit' => 100, 'after' => $after]);
             foreach ((array) $answer->json('data') as $page) {
-                if (! empty($page['instagram_business_account']['id']) && ! empty($page['access_token'])) {
-                    $accounts[] = [
-                        'external_id' => (string) $page['instagram_business_account']['id'],
-                        'username' => (string) ($page['instagram_business_account']['username'] ?? ''),
-                        'page_id' => (string) $page['id'],
-                        'access_token' => (string) $page['access_token'],
-                    ];
-                }
+                $pages[(string) $page['id']] = $page;
             }
             $after = $this->next($answer, $after);
-        } while ($after !== null && count($accounts) < 500);
+        } while ($after !== null && count($pages) < 500);
+
+        // Facebook leaves some chosen Pages out of that list, such as one owned by a business: asked one by one.
+        foreach ($this->chosenPages($long) as $id) {
+            $pages[$id] ??= (array) $this->get(rawurlencode($id), $long, ['fields' => self::PAGE_FIELDS])->json();
+        }
+
+        $accounts = [];
+        foreach ($pages as $id => $page) {
+            if (! empty($page['instagram_business_account']['id']) && ! empty($page['access_token'])) {
+                $accounts[] = [
+                    'external_id' => (string) $page['instagram_business_account']['id'],
+                    'username' => (string) ($page['instagram_business_account']['username'] ?? ''),
+                    'page_id' => (string) $id,
+                    'access_token' => (string) $page['access_token'],
+                ];
+            }
+        }
 
         return $accounts;
+    }
+
+    /**
+     * The Pages the person chose on Facebook's page; empty when they allowed all of them. A POST
+     * that Facebook treats as a GET, so the token stays out of the address.
+     *
+     * @return list<string>
+     */
+    private function chosenPages(string $token): array
+    {
+        $app = Settings::conf()->facebook_app_id.'|'.Settings::conf()->facebook_app_secret;
+        $answer = $this->send(fn () => $this->http()->withToken($app)->asForm()->post($this->address('debug_token'), ['method' => 'get', 'input_token' => $token]));
+        $scope = collect((array) $answer->json('data.granular_scopes'))->firstWhere('scope', 'pages_show_list');
+
+        return array_map('strval', array_slice((array) ($scope['target_ids'] ?? []), 0, 100));
     }
 
     /**

@@ -99,7 +99,7 @@ final class PublicGallery
             'hashtag' => '#'.$hashtag->tag,
             'organiser' => '@'.$gallery->handle,
             'platform' => $platform !== '' ? '@'.$platform : null,
-            'text' => 'Post on Instagram'.($platform !== '' ? ", tag @{$platform} on the photo," : '')." and write @{$gallery->handle} #{$hashtag->tag} in the caption. Your post then shows here and you agree to that by using the hashtag. You can take it back any time: remove the hashtag, or use Report or remove.",
+            'text' => 'Post on Instagram'.($platform !== '' ? ", tag @{$platform} on the photo," : '')." and write @{$gallery->handle} #{$hashtag->tag} in the caption. Your post then shows here and you agree to that by using the hashtag. You can take it back any time: remove the hashtag, or use Report.",
         ];
     }
 
@@ -107,6 +107,6 @@ final class PublicGallery
     {
         $app = (string) config('app.name');
 
-        return "These are public Instagram posts found by the organiser's hashtag. They belong to the people who made them, and each links to the original on Instagram. {$app} did not make them, and showing one here does not mean that {$app} or the organiser endorses it. {$app} is not connected with Instagram or Meta. Is it your post, or are you in it? Use Report or remove and it is hidden at once.";
+        return "These are public Instagram posts found by the organiser's hashtag. They belong to the people who made them, and each links to the original on Instagram. {$app} did not make them, and showing one here does not mean that {$app} or the organiser endorses it. {$app} is not connected with Instagram or Meta. Is it your post, or are you in it? Use Report and it is hidden at once.";
     }
 }

@@ -196,9 +196,9 @@ class Reader
                 if ($known->caption !== $caption) {
                     // Another text than the one an admin looked at: a report hides it again.
                     SocialPostPlacement::query()->where('post_id', $saved->id)->update(['checked_at' => null]);
-                    // Nor the one they approved.
+                    // Nor the one they approved; also while the gallery is off, for when it is on again.
                     SocialPostPlacement::query()->where('post_id', $saved->id)->where('status', SocialPostPlacement::SHOWN)
-                        ->whereIn('organisation_id', $galleries->where('approve_first', true)->keys())
+                        ->whereIn('organisation_id', SocialGallery::query()->where('approve_first', true)->select('organisation_id'))
                         ->update(['status' => SocialPostPlacement::WAITING, 'updated_by' => Author::SYSTEM]);
                 }
             }

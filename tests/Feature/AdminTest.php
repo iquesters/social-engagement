@@ -233,6 +233,23 @@ class AdminTest extends TestCase
         $this->assertSame(1, $shown());
     }
 
+    public function test_the_posts_are_sorted_by_when_they_were_posted(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->account();
+        $this->gallery($club);
+        $this->makeEvent($club);
+        $text = '@platform @bookclub #'.SocialHashtag::query()->sole()->tag;
+        // Saved in another order than they were posted.
+        foreach (['1' => '2026-12-20', '2' => '2026-12-18', '3' => '2026-12-22'] as $id => $day) {
+            $this->posted($this->instagramPost((string) $id, $text, ['username' => 'person'.$id, 'timestamp' => $day.'T10:00:00+0000']));
+        }
+        $this->actingAs($this->memberOf($club, 'admin'));
+        $names = fn (string $sort): array => array_column($this->getJson('/social-engagement/posts/data?sort='.$sort)->assertOk()->json('response_schema.data'), 'username');
+        $this->assertSame(['@person2', '@person1', '@person3'], $names('when'));
+        $this->assertSame(['@person3', '@person1', '@person2'], $names('-when'));
+    }
+
     public function test_a_new_report_on_a_kept_post_can_be_closed_with_show(): void
     {
         $club = $this->makeOrganisation();

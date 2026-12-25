@@ -257,6 +257,14 @@ class ReaderTest extends TestCase
         $this->posted($this->instagramPost('1', $text.' and something else'));
         $this->assertSame(SocialPostPlacement::WAITING, $status());
 
+        // Also when it is changed while the gallery is off: it must not show once that is on again.
+        Moderation::show(SocialPostPlacement::query()->sole());
+        SocialGallery::query()->update(['active' => false]);
+        $this->instagram([$this->instagramPost('1', $text.' and while it was off')]);
+        app(Reader::class)->fetch(SocialPost::query()->get());
+        $this->assertSame(SocialPostPlacement::WAITING, $status());
+        SocialGallery::query()->update(['active' => true]);
+
         // Without approving first it stays.
         SocialGallery::query()->update(['approve_first' => false]);
         Moderation::show(SocialPostPlacement::query()->sole());

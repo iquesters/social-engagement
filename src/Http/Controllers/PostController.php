@@ -61,7 +61,9 @@ class PostController extends Controller
             $query->whereHas('post', fn (Builder $q) => $q->where('username', 'like', $like)->orWhere('caption', 'like', $like));
         }
 
-        return $this->rows($request, $query, ['status_label' => 'status', 'when' => 'created_at'], function ($placements) {
+        $when = SocialPost::query()->selectRaw('coalesce(social_posts.posted_at, social_post_placements.created_at)')->whereColumn('social_posts.id', 'social_post_placements.post_id');
+
+        return $this->rows($request, $query, ['status_label' => 'status', 'when' => $when], function ($placements) {
             $titles = EventSubject::titles($placements->pluck('hashtag'));
 
             return $placements->map(fn (SocialPostPlacement $placement) => self::row($placement, $titles));

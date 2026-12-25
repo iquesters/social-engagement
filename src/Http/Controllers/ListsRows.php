@@ -12,7 +12,7 @@ use Iquesters\Foundation\System\Http\ApiResponse;
 trait ListsRows
 {
     /**
-     * @param  array<string, string>  $sorts  the table's column => what it sorts by
+     * @param  array<string, string|Builder<*>>  $sorts  the table's column => what it sorts by
      * @param  callable(Collection): iterable<array>  $row
      */
     protected function rows(Request $request, Builder $query, array $sorts, callable $row): JsonResponse

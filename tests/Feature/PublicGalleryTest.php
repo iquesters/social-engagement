@@ -44,10 +44,29 @@ class PublicGalleryTest extends TestCase
         $this->assertSame(2, $data['total']);
         $this->assertSame('https://www.instagram.com/p/2/', $data['posts'][0]['url']);
         $this->assertSame(['@platform', '@bookclub', '#'.$this->tag], [$data['how_to']['platform'], $data['how_to']['organiser'], $data['how_to']['hashtag']]);
-        $this->assertStringContainsString('write @platform @bookclub #'.$this->tag.' in the caption', $data['how_to']['text']);
-        $this->assertNotEmpty($data['disclaimer']);
+        $this->assertSame("Post on Instagram with @platform @bookclub #{$this->tag} and your photo shows here.", $data['how_to']['text']);
+        $this->assertSame([5, 2, 'image', 'instagram'], [$data['posts'][0]['likes'], $data['posts'][0]['comments'], $data['posts'][0]['type'], $data['posts'][0]['source']]);
+        $this->assertSame([$data['fetched_at'], $data['fetched_at']], array_column($data['posts'], 'fetched_at'));
         $this->assertCount(5, $data['report_reasons']);
         $this->assertStringNotContainsString('token', (string) json_encode($data));
+    }
+
+    public function test_a_video_shows_its_cover_and_several_pictures_the_first(): void
+    {
+        $text = "@platform @bookclub #{$this->tag}";
+        $picture = fn (string $name) => "https://scontent.cdninstagram.com/{$name}.jpg";
+        $this->posted(
+            $this->instagramPost('3', $text, ['media_type' => 'VIDEO', 'media_url' => 'https://scontent.cdninstagram.com/3.mp4', 'thumbnail_url' => $picture('cover')]),
+            // With licensed music Instagram gives no video; hidden likes are left out.
+            array_diff_key($this->instagramPost('4', $text, ['media_type' => 'VIDEO', 'thumbnail_url' => $picture('music')]), ['media_url' => 1, 'like_count' => 1]),
+            $this->instagramPost('5', $text, ['media_type' => 'CAROUSEL_ALBUM', 'children' => ['data' => [['media_type' => 'IMAGE', 'media_url' => $picture('first')], ['media_type' => 'IMAGE', 'media_url' => $picture('second')]]]]),
+            $this->instagramPost('6', $text, ['media_type' => 'CAROUSEL_ALBUM', 'children' => ['data' => [['media_type' => 'VIDEO', 'media_url' => 'https://scontent.cdninstagram.com/6.mp4', 'thumbnail_url' => $picture('child')]]]]),
+        );
+        $posts = array_column($this->shown()['posts'], null, 'url');
+        $this->assertSame(['video', $picture('cover')], [$posts['https://www.instagram.com/p/3/']['type'], $posts['https://www.instagram.com/p/3/']['media_url']]);
+        $this->assertSame([$picture('music'), null], [$posts['https://www.instagram.com/p/4/']['media_url'], $posts['https://www.instagram.com/p/4/']['likes']]);
+        $this->assertSame(['album', $picture('first')], [$posts['https://www.instagram.com/p/5/']['type'], $posts['https://www.instagram.com/p/5/']['media_url']]);
+        $this->assertSame($picture('child'), $posts['https://www.instagram.com/p/6/']['media_url']);
     }
 
     public function test_twelve_posts_come_at_a_time(): void

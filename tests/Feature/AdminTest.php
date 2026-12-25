@@ -9,6 +9,7 @@ use Iquesters\SocialEngagement\Database\Seeders\SocialEngagementSeeder;
 use Iquesters\SocialEngagement\Models\SocialAccount;
 use Iquesters\SocialEngagement\Models\SocialGallery;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
+use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Models\SocialPostReport;
 use Iquesters\SocialEngagement\Support\Webhook;
@@ -189,6 +190,45 @@ class AdminTest extends TestCase
         $this->postJson("/social-engagement/posts/{$placement->uid}/show")->assertOk()->assertJsonPath('data.status', 'shown');
         $this->assertDatabaseHas('activities', ['action' => 'social-engagement.post_hidden', 'organisation_id' => $club->id]);
         $this->get('/social-engagement/posts')->assertRedirect();
+    }
+
+    public function test_an_admin_fetches_the_posts_with_a_gap_and_a_limit(): void
+    {
+        $this->settings(['fetch_times_per_day' => 2, 'fetch_gap_minutes' => 30]);
+        $club = $this->makeOrganisation();
+        $this->account();
+        $this->gallery($club);
+        $this->makeEvent($club);
+        $this->actingAs($this->memberOf($club, 'admin'));
+        $address = "/social-engagement/gallery/{$club->uid}/fetch";
+        $this->postJson($address)->assertStatus(422); // No posts yet.
+        $text = '@platform @bookclub #'.SocialHashtag::query()->sole()->tag;
+        $this->posted($this->instagramPost('1', $text), $this->instagramPost('2', $text));
+        $this->get('/social-engagement/gallery')->assertOk()->assertSee('2 of 2 fetches left in 24 hours.')->assertDontSee('You can fetch again');
+
+        // 1 has more likes; 2 was deleted.
+        $this->instagram([$this->instagramPost('1', $text, ['like_count' => 9])]);
+        $this->postJson($address)->assertOk();
+        Http::assertSentCount(1);
+        $posts = SocialPost::query()->orderBy('external_id')->get();
+        $this->assertSame([9, true, false], [$posts[0]->like_count, $posts[0]->missing_since === null, $posts[1]->missing_since === null]);
+
+        $this->travel(29)->minutes();
+        $this->postJson($address)->assertStatus(429);
+        $this->get('/social-engagement/gallery')->assertSee('1 of 2 fetches left in 24 hours. You can fetch again at')->assertSee('disabled>Fetch now', false);
+        $this->travel(2)->minutes();
+        $this->get('/social-engagement/gallery')->assertDontSee('You can fetch again');
+        $this->postJson($address)->assertOk();
+        // Not found twice within a day: still only hidden.
+        $this->assertSame(2, SocialPost::query()->count());
+        $this->travel(31)->minutes();
+        $this->postJson($address)->assertStatus(429);
+        $this->get('/social-engagement/gallery')->assertSee('0 of 2 fetches left in 24 hours. You can fetch again at');
+        $this->travel(24)->hours();
+        $this->postJson($address)->assertOk();
+        $this->assertSame('1', SocialPost::query()->sole()->external_id);
+
+        $this->actingAs($this->memberOf($this->makeOrganisation('Other'), 'admin'))->postJson($address)->assertNotFound();
     }
 
     public function test_the_words_are_in_master_data(): void

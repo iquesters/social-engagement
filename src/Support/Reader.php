@@ -73,30 +73,43 @@ class Reader
      */
     public function check(Collection $posts): bool
     {
+        // One visitor asks; the others see what is there.
+        $due = $posts->filter(fn (SocialPost $post) => self::due($post)
+            && Cache::add('social-engagement.checked.'.$post->id, true, now()->addMinutes(self::TRY_AGAIN_MINUTES)));
+        try {
+            return $this->fetch($due);
+        } catch (InstagramFailed) {
+            return false; // Noted by ask(); tried again at a later visit.
+        }
+    }
+
+    /**
+     * Asks Instagram about these posts now, in one call.
+     *
+     * @param  Collection<int, SocialPost>  $posts  at most 50
+     * @return bool whether anything was read or deleted
+     *
+     * @throws InstagramFailed Instagram didn't answer: try later
+     */
+    public function fetch(Collection $posts): bool
+    {
         $account = SocialAccount::query()->where('status', SocialAccount::CONNECTED)->first();
         if (! $account || ! $this->instagram->ready()) {
             return false; // Nobody is connected: the posts stay as they are.
         }
         // Instagram finds only posts that name the account: one from under an earlier name is left alone.
-        $due = $posts->filter(fn (SocialPost $post) => Caption::names($post->caption, $account->username)
-            && self::due($post)
-            // One visitor asks; the others see what is there.
-            && Cache::add('social-engagement.checked.'.$post->id, true, now()->addMinutes(self::TRY_AGAIN_MINUTES)));
-        if ($due->isEmpty()) {
+        $posts = $posts->filter(fn (SocialPost $post) => Caption::names($post->caption, $account->username));
+        if ($posts->isEmpty()) {
             return false;
         }
-        try {
-            $answers = $this->ask($account, $due->pluck('external_id')->all());
-        } catch (InstagramFailed) {
-            return false; // Noted by ask(); tried again at a later visit.
-        }
+        $answers = $this->ask($account, $posts->pluck('external_id')->all());
 
         $changed = false;
-        foreach ($due as $post) {
+        foreach ($posts as $post) {
             if ($answer = $answers[$post->external_id] ?? null) {
                 $this->place($answer, $post);
                 $changed = true;
-            } elseif (array_key_exists($post->external_id, $answers)) {
+            } elseif (array_key_exists($post->external_id, $answers) && (! $post->missing_since || self::due($post))) {
                 // Deleted on Instagram, made private, or our name was taken out.
                 $post->missing_since ? $post->delete() : $post->update(['missing_since' => now(), 'updated_by' => Author::SYSTEM]);
                 $changed = true;
@@ -160,9 +173,12 @@ class Reader
             $saved = SocialPost::query()->updateOrCreate(['external_id' => (string) $post['id']], [
                 'permalink' => $link,
                 'media_type' => mb_substr(is_string($post['media_type'] ?? null) ? $post['media_type'] : 'IMAGE', 0, 32),
-                'media_url' => self::address($post['media_url'] ?? null),
+                'media_url' => self::picture($post),
                 'username' => Caption::handle(is_string($post['username'] ?? null) ? $post['username'] : null),
                 'caption' => $caption,
+                // Left out by Instagram when the person hides their likes.
+                'like_count' => isset($post['like_count']) ? max(0, (int) $post['like_count']) : null,
+                'comments_count' => isset($post['comments_count']) ? max(0, (int) $post['comments_count']) : null,
                 'posted_at' => self::time($post['timestamp'] ?? null),
                 'last_seen_at' => now(),
                 'missing_since' => null,
@@ -190,6 +206,14 @@ class Reader
     {
         return Caption::names($caption, $organiser)
             && Caption::names($caption, Settings::platformHandle());
+    }
+
+    /** A video's cover; the first one of several. */
+    private static function picture(array $post): ?string
+    {
+        $first = $post['children']['data'][0] ?? $post;
+
+        return self::address(($first['media_type'] ?? null) === 'VIDEO' ? ($first['thumbnail_url'] ?? null) : ($first['media_url'] ?? $post['media_url'] ?? null));
     }
 
     /** Only a normal https address (of this site) is ever put on a page. */

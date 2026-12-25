@@ -1,6 +1,6 @@
 @extends('userinterface::layouts.app')
 
-@section('page-title', \Iquesters\Foundation\Helpers\MetaHelper::make(['Instagram gallery', 'Platform']))
+@section('page-title', \Iquesters\Foundation\Helpers\MetaHelper::make(['Photo gallery', 'Platform']))
 
 @section('content')
 <div class="card border-0 shadow-sm">

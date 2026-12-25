@@ -16,6 +16,7 @@ Route::middleware(['web', 'auth', 'ensure.social.manager'])->prefix('social-enga
     // The settings of the organisation chosen in the header (form social-gallery-settings).
     Route::get('gallery', [GalleryController::class, 'index'])->name('gallery');
     Route::put('gallery/{uid}', [GalleryController::class, 'update'])->where('uid', Uid::PATTERN)->name('gallery.update');
+    Route::post('gallery/{uid}/fetch', [GalleryController::class, 'fetch'])->where('uid', Uid::PATTERN)->name('gallery.fetch');
 
     // Connect the platform's own Instagram (super-admins): a page that says what we read, Facebook, and back.
     Route::get('platform/connect', [GalleryController::class, 'connect'])->name('platform.connect');

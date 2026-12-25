@@ -31,6 +31,12 @@ class SocialEngagementConf extends BaseConf
     /** Posts are deleted this many days after they were posted on Instagram. 0: kept. */
     protected int $post_keep_days;
 
+    /** How many times an organisation's admins can press "Fetch now" in 24 hours. */
+    protected int $fetch_times_per_day;
+
+    /** Minutes between two of those. */
+    protected int $fetch_gap_minutes;
+
     protected function prepareDefault(BaseConf $default_values)
     {
         $default_values->enabled = false;
@@ -40,6 +46,8 @@ class SocialEngagementConf extends BaseConf
         $default_values->platform_handle = '';
         $default_values->hashtag_days_after_event = 30;
         $default_values->post_keep_days = 365;
+        $default_values->fetch_times_per_day = 4;
+        $default_values->fetch_gap_minutes = 30;
     }
 
     protected function rules(): array
@@ -52,6 +60,8 @@ class SocialEngagementConf extends BaseConf
             'platform_handle' => ['nullable', 'string', 'regex:/^@?[A-Za-z0-9._]{1,30}$/'],
             'hashtag_days_after_event' => 'integer|between:0,3650',
             'post_keep_days' => 'integer|min:0|max:36500',
+            'fetch_times_per_day' => 'integer|between:1,100',
+            'fetch_gap_minutes' => 'integer|between:1,1440',
         ];
     }
 }

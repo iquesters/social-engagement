@@ -13,6 +13,9 @@ final class SocialForms
     /** An organisation's gallery: on, its Instagram name, approve first ({uid} = the organisation). */
     public const GALLERY = 'social-gallery-settings';
 
+    /** Fetch now ({uid} = the organisation). */
+    public const FETCH = 'social-gallery-fetch';
+
     /** Continue to Facebook, to connect the platform's account. */
     public const CONNECT = 'social-connect-platform';
 
@@ -29,7 +32,8 @@ final class SocialForms
 
     public static function syncAll(): void
     {
-        self::upsert(self::GALLERY, 'Instagram gallery settings', self::gallery());
+        self::upsert(self::GALLERY, 'Photo gallery settings', self::gallery());
+        self::upsert(self::FETCH, 'Fetch the photo gallery', self::button('/social-engagement/gallery/{uid}/fetch', 'Fetch now', 'Fetching'));
         self::upsert(self::CONNECT, 'Connect the platform\'s Instagram', self::button('/social-engagement/platform/connect', 'Continue to Facebook', 'Opening'));
         self::upsert(self::DISCONNECT, 'Disconnect the platform\'s Instagram', self::button('/social-engagement/platform/disconnect', 'Disconnect', 'Disconnecting'));
         self::upsert(self::HASHTAG, 'Event hashtag', self::hashtag());
@@ -46,7 +50,7 @@ final class SocialForms
             'allowEdit' => true,
             'modes' => ['edit' => ['allowCancel' => true, 'allowDelete' => false], 'view' => ['allowDelete' => false]],
             'fields' => [
-                ['id' => 'active', 'label' => 'Show Instagram posts on our event pages', 'type' => 'checkbox', 'size' => 12],
+                ['id' => 'active', 'label' => 'Show the photo gallery on our event pages', 'type' => 'checkbox', 'size' => 12],
                 ['id' => 'handle', 'label' => 'Your Instagram name', 'type' => 'text', 'maxLength' => 200, 'placeholder' => 'e.g. @riversidealumni', 'helperText' => 'People write this name in their post, so we know it is about you.'],
                 ['id' => 'new_posts', 'label' => 'New posts', 'type' => 'radio', 'required' => true, 'default' => 'show', 'inline' => false, 'options' => [
                     ['value' => 'show', 'label' => 'Show them straight away'],

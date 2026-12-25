@@ -49,10 +49,12 @@ return new class extends Migration
             $table->string('external_id', 64)->unique();
             $table->string('permalink', 500);
             $table->string('media_type', 32);
-            // Instagram's own addresses (no copy is kept); they change, and are read again each time.
+            // The picture (a video's cover, the first of several): Instagram's own address, no copy is kept; it changes, and is read again each time.
             $table->text('media_url')->nullable();
             $table->string('username', 64)->nullable();
             $table->text('caption')->nullable();
+            $table->unsignedInteger('like_count')->nullable();
+            $table->unsignedInteger('comments_count')->nullable();
             $table->timestamp('posted_at')->nullable();
             $table->timestamp('last_seen_at')->nullable();
             // Since when Instagram no longer finds it: hidden, and deleted when it still doesn't a day later.

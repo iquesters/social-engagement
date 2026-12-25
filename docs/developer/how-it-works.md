@@ -14,6 +14,7 @@
 1. Someone names the platform's account in a post. Meta calls `POST /social-engagement/webhook`, signed with the app's secret.
 2. The queued job `ReadMentionJob` reads that post (`mentioned_media`) and puts it in the gallery of the event with its hashtag. Instagram doesn't answer, or doesn't find it yet: up to 5 tries.
 3. Meta doesn't tell when a post is changed or deleted, and photos aren't copied: `media_url` is Instagram's own address, which runs out after some days. So when someone opens a gallery, the posts on that page (12) are asked about again, in one call: on a post's first day after 6 hours, later after 3 days. A post whose hashtag was taken out goes at once; one Instagram no longer finds is hidden (`missing_since`), and deleted if it is still not found at a visit 24 hours later.
+4. An organisation's admin can press **Fetch now**: `Jobs\FetchPostsJob` reads all its posts again, 50 in a call. How often is set in Modules > Settings: `fetch_times_per_day` (4) and `fetch_gap_minutes` (30).
 
 A mention in a comment, or a tag on the photo only, doesn't count.
 
@@ -22,11 +23,11 @@ A mention in a comment, or a tag on the photo only, doesn't count.
 
 | Call | Gives |
 |---|---|
-| `GET events/{uid}/gallery?page=1` | `how_to`, `posts`, `total`, `page`, `last_page`, `report_reasons`, `disclaimer`; **null: show no gallery** |
+| `GET events/{uid}/gallery?page=1` | `how_to`, `posts` (12), `total`, `page`, `last_page`, `report_reasons`, `fetched_at`; **null: show no gallery** |
 | `GET organisations/{uid}/gallery?page=1` | The same, without `how_to` |
 | `POST posts/{uid}/report` | Signed in only. `reason` (one of `report_reasons`), `note` (optional) |
 
-Always show the disclaimer, a link to the original and *Report* with the posts.
+A post has `media_url` (the picture: a video's cover, the first of several), `type` (`image`, `video`, `album`), `source` (`instagram`), `likes` (null: hidden by the person), `comments` and `fetched_at`. Always show a link to the original and *Report*.
 
 ## Tables
 `social_accounts`, `social_galleries`, `social_hashtags`, `social_posts`, `social_post_placements` (where a post shows), `social_post_reports`. The words of the statuses are master data lists.

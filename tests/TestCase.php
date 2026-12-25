@@ -149,7 +149,7 @@ abstract class TestCase extends Orchestra
     /** A post as Instagram lists it. */
     protected function instagramPost(string $id, string $caption, array $more = []): array
     {
-        return $more + ['id' => $id, 'caption' => $caption, 'media_type' => 'IMAGE', 'media_url' => 'https://scontent.cdninstagram.com/'.$id.'.jpg', 'permalink' => 'https://www.instagram.com/p/'.$id.'/', 'timestamp' => '2026-12-20T10:00:00+0000', 'username' => 'someone'];
+        return $more + ['id' => $id, 'caption' => $caption, 'media_type' => 'IMAGE', 'media_url' => 'https://scontent.cdninstagram.com/'.$id.'.jpg', 'permalink' => 'https://www.instagram.com/p/'.$id.'/', 'timestamp' => '2026-12-20T10:00:00+0000', 'like_count' => 5, 'comments_count' => 2, 'username' => 'someone'];
     }
 
     /** Instagram answers this from now on (what was faked before is forgotten). */

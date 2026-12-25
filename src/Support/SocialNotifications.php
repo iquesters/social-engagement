@@ -48,7 +48,7 @@ final class SocialNotifications
         if (class_exists(self::ALERTS)) {
             // Every gallery stops with it.
             (self::ALERTS)::raise('social-engagement.platform-connection', 'The platform\'s Instagram connection stopped', [
-                'What to do' => 'Choose All organisations, open Instagram gallery, and connect again.',
+                'What to do' => 'Choose All organisations, open Photo gallery, and connect again.',
             ]);
         }
     }

@@ -31,7 +31,7 @@ class SocialEngagementSeeder extends BaseSeeder
             [
                 'key' => 'social-gallery',
                 'icon' => 'fas fa-images',
-                'label' => 'Instagram gallery',
+                'label' => 'Photo gallery',
                 'route' => 'social-engagement.gallery',
                 'permission' => self::MANAGE_PERMISSION,
             ],
@@ -67,12 +67,12 @@ class SocialEngagementSeeder extends BaseSeeder
             ],
             [
                 'key' => 'social-posts',
-                'icon' => 'fab fa-instagram',
-                'label' => 'Instagram posts',
+                'icon' => 'fas fa-photo-film',
+                'label' => 'Gallery posts',
                 'permission' => self::MANAGE_PERMISSION,
                 'table_schema' => [
                     'slug' => self::POST_TABLE,
-                    'name' => 'Instagram posts',
+                    'name' => 'Gallery posts',
                     'description' => 'The posts found with your hashtags: show or hide them',
                     'schema' => [
                         'entity' => 'social_post_placements',

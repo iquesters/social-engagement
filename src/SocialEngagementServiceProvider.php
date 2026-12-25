@@ -49,7 +49,7 @@ class SocialEngagementServiceProvider extends BaseServiceProvider
 
         // Its actions in the activity log, in words (foundation ActivityLog).
         ActivityLog::actions('social-engagement', [
-            'gallery_changed' => 'Changed the Instagram gallery settings',
+            'gallery_changed' => 'Changed the photo gallery settings',
             'connected' => 'Connected Instagram',
             'disconnected' => 'Disconnected Instagram',
             'hashtag_changed' => 'Changed the hashtag of an event',

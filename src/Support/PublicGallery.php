@@ -4,6 +4,7 @@ namespace Iquesters\SocialEngagement\Support;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Organisation\Support\OrganisationProfile;
@@ -77,7 +78,8 @@ final class PublicGallery
             'page' => $posts->currentPage(),
             'last_page' => $posts->lastPage(),
             'report_reasons' => MasterList::options(SocialPostReport::REASON_LIST),
-            'disclaimer' => self::disclaimer(),
+            // When a post of this gallery was last read on Instagram.
+            'fetched_at' => Carbon::make($shown()->whereNull('missing_since')->max('last_seen_at'))?->toIso8601ZuluString(),
         ];
     }
 
@@ -88,10 +90,14 @@ final class PublicGallery
             'url' => $post->permalink,
             // Instagram's own address; it may stop working, then the tile shows the text and the link.
             'media_url' => $post->media_url,
-            'is_video' => $post->media_type === 'VIDEO',
+            'type' => ['VIDEO' => 'video', 'CAROUSEL_ALBUM' => 'album'][$post->media_type] ?? 'image',
+            'source' => 'instagram',
             'username' => $post->username,
             'caption' => mb_substr((string) $post->caption, 0, 300),
+            'likes' => $post->like_count,
+            'comments' => $post->comments_count,
             'posted_at' => $post->posted_at?->toIso8601ZuluString(),
+            'fetched_at' => $post->last_seen_at?->toIso8601ZuluString(),
         ];
     }
 
@@ -103,14 +109,7 @@ final class PublicGallery
             'hashtag' => '#'.$hashtag->tag,
             'organiser' => '@'.$gallery->handle,
             'platform' => $platform !== '' ? '@'.$platform : null,
-            'text' => 'Post on Instagram and write '.($platform !== '' ? "@{$platform} " : '')."@{$gallery->handle} #{$hashtag->tag} in the caption. Your post then shows here and you agree to that by using the hashtag. You can take it back any time: remove the hashtag, or use Report.",
+            'text' => 'Post on Instagram with '.($platform !== '' ? "@{$platform} " : '')."@{$gallery->handle} #{$hashtag->tag} and your photo shows here.",
         ];
-    }
-
-    private static function disclaimer(): string
-    {
-        $app = (string) config('app.name');
-
-        return "These are public Instagram posts found by the organiser's hashtag. They belong to the people who made them, and each links to the original on Instagram. {$app} did not make them, and showing one here does not mean that {$app} or the organiser endorses it. {$app} is not connected with Instagram or Meta. Is it your post, or are you in it? Use Report and it is hidden at once.";
     }
 }

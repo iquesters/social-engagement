@@ -22,7 +22,7 @@ class InstagramClient
     /** To list the person's Pages, be told about posts that name the account (pages_manage_metadata), and read those. */
     private const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_comments'];
 
-    private const POST_FIELDS = 'id,caption,media_type,media_url,permalink,timestamp,username';
+    private const POST_FIELDS = 'id,caption,media_type,media_url,thumbnail_url,children{media_type,media_url,thumbnail_url},permalink,timestamp,like_count,comments_count,username';
 
     private const PAGE_FIELDS = 'id,access_token,instagram_business_account{id,username}';
 
@@ -132,7 +132,8 @@ class InstagramClient
             }
             if (is_array($body['mentioned_media'] ?? null)) {
                 $posts[$id] = ['id' => $id] + $body['mentioned_media'];
-            } elseif ($code === self::NOT_FOUND) {
+            } elseif ($code === self::NOT_FOUND && ! str_contains((string) ($body['error']['message'] ?? ''), 'field')) {
+                // (The same code about a field says nothing about the post.)
                 $posts[$id] = null;
             }
         }

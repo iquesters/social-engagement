@@ -2,11 +2,15 @@
 
 namespace Iquesters\SocialEngagement\Http\Controllers;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Iquesters\Foundation\Activity\ActivityLog;
@@ -16,8 +20,10 @@ use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Organisation\Support\OrganisationContext;
 use Iquesters\SocialEngagement\Instagram\InstagramClient;
 use Iquesters\SocialEngagement\Instagram\InstagramFailed;
+use Iquesters\SocialEngagement\Jobs\FetchPostsJob;
 use Iquesters\SocialEngagement\Models\SocialAccount;
 use Iquesters\SocialEngagement\Models\SocialGallery;
+use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Support\Caption;
 use Iquesters\SocialEngagement\Support\Connector;
 use Iquesters\SocialEngagement\Support\Hashtags;
@@ -26,7 +32,7 @@ use Iquesters\SocialEngagement\Support\SocialAccess;
 use Iquesters\SocialEngagement\Support\SocialForms;
 use Iquesters\SocialEngagement\Support\Webhook;
 
-/** Instagram gallery: the settings of the header's organisation, or, for a super-admin with none chosen, connecting the platform's Instagram. */
+/** Photo gallery: the settings of the header's organisation, or, for a super-admin with none chosen, connecting the platform's Instagram. */
 class GalleryController extends Controller
 {
     use FollowsHeaderOrganisation, Loggable;
@@ -40,7 +46,7 @@ class GalleryController extends Controller
             return view('social-engagement::admin.platform', $this->connection() + ['formId' => SocialForms::DISCONNECT, 'on' => Settings::on(), 'returnTo' => Connector::returnTo(), 'webhook' => Webhook::address(), 'verifyToken' => Webhook::verifyToken()]);
         }
 
-        return $this->forHeaderOrganisation($request, SocialAccess::organisationIds($user), 'Instagram gallery', function (Organisation $organisation) {
+        return $this->forHeaderOrganisation($request, SocialAccess::organisationIds($user), 'Photo gallery', function (Organisation $organisation) {
             $gallery = SocialGallery::for((int) $organisation->id);
 
             return view('social-engagement::admin.gallery', [
@@ -48,6 +54,9 @@ class GalleryController extends Controller
                 'formId' => SocialForms::GALLERY,
                 'on' => Settings::on(),
                 'reading' => Settings::canRead(),
+                'fetchFormId' => SocialForms::FETCH,
+                'fetches' => self::fetches($organisation),
+                'fetched' => self::posts($organisation)->max('last_seen_at'),
                 'platform' => Settings::platformHandle(),
                 'formData' => self::values($gallery),
             ]);
@@ -96,6 +105,54 @@ class GalleryController extends Controller
         }
 
         return response()->json(['success' => true, 'message' => $active ? 'Saved. Each event has its hashtag in Event hashtags.' : 'Saved. The gallery is off.', 'data' => self::values($gallery)]);
+    }
+
+    /** Fetch now (form social-gallery-fetch): every post of the organisation is read again, in the background. */
+    public function fetch(Request $request, string $uid): JsonResponse
+    {
+        $organisation = $this->organisation($request, $uid);
+        $posts = Settings::canRead() ? self::posts($organisation)->pluck('id') : collect();
+        if ($posts->isEmpty()) {
+            return response()->json(['success' => false, 'message' => 'There are no posts to fetch yet.'], 422);
+        }
+        $gap = (int) Settings::conf()->fetch_gap_minutes;
+        $key = self::fetchKey($organisation);
+        // The gap is taken in one step: two clicks at the same moment are one fetch.
+        if (self::fetches($organisation)['next'] || ! Cache::add($key.'.gap', now()->addMinutes($gap)->getTimestamp(), now()->addMinutes($gap))) {
+            return response()->json(['success' => false, 'message' => 'You can\'t fetch again yet. Please reload this page to see when.'], 429);
+        }
+        RateLimiter::hit($key, 86400);
+        foreach ($posts->chunk(FetchPostsJob::AT_ONCE) as $chunk) {
+            FetchPostsJob::dispatch($chunk->map(fn ($id) => (int) $id)->values()->all());
+        }
+
+        return response()->json(['success' => true, 'message' => 'Fetching. The gallery is up to date in a moment.', 'redirect_url' => route('social-engagement.gallery')]);
+    }
+
+    /**
+     * How often this organisation can still fetch; a super-admin sets the times and the gap.
+     *
+     * @return array{times: int, left: int, next: ?Carbon} next: when it can fetch again; null: now
+     */
+    private static function fetches(Organisation $organisation): array
+    {
+        $key = self::fetchKey($organisation);
+        $times = (int) Settings::conf()->fetch_times_per_day;
+        $left = max(0, RateLimiter::remaining($key, $times));
+        $next = max((int) Cache::get($key.'.gap'), $left === 0 ? now()->getTimestamp() + RateLimiter::availableIn($key) : 0);
+
+        return ['times' => $times, 'left' => $left, 'next' => $next > now()->getTimestamp() ? Carbon::createFromTimestamp($next) : null];
+    }
+
+    private static function fetchKey(Organisation $organisation): string
+    {
+        return 'social-engagement.fetch.'.$organisation->id;
+    }
+
+    /** @return Builder<SocialPost> */
+    private static function posts(Organisation $organisation): Builder
+    {
+        return SocialPost::query()->whereHas('placements', fn (Builder $q) => $q->where('organisation_id', $organisation->id));
     }
 
     /** What we read, before going to Facebook. */

@@ -27,13 +27,13 @@ final class SocialNotifications
         }
         app(self::TYPES)->register('social.post_reported', [
             'label' => 'Instagram post reported',
-            'description' => 'Someone reported a post in your gallery: it is hidden until you have looked at it.',
+            'description' => 'Someone reported a post in your gallery: look at it and choose Show or Hide.',
             'module' => 'social-engagement',
             'variables' => ['name' => 'Name', 'organisation' => 'Organisation', 'link' => 'Page link'],
             'sample' => ['name' => 'Rahul Sen', 'organisation' => 'Riverside Alumni Association', 'link' => url('/social-engagement/gallery')],
             'defaults' => ['email' => [
                 'subject' => 'Please check a reported Instagram post',
-                'body' => "Dear {{name}},\n\nSomeone reported an Instagram post in the gallery of **{{organisation}}**. It is hidden until you decide.\n\n[See your posts]({{link}})\n\n{{organisation}}",
+                'body' => "Dear {{name}},\n\nSomeone reported an Instagram post in the gallery of **{{organisation}}**. Please look at it and choose Show or Hide.\n\n[See your posts]({{link}})\n\n{{organisation}}",
             ]],
         ]);
     }

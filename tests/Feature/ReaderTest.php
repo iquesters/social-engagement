@@ -11,10 +11,12 @@ use Iquesters\Organisation\Models\Organisation;
 use Iquesters\SocialEngagement\Instagram\InstagramFailed;
 use Iquesters\SocialEngagement\Jobs\ReadMentionJob;
 use Iquesters\SocialEngagement\Models\SocialAccount;
+use Iquesters\SocialEngagement\Models\SocialGallery;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Support\Caption;
+use Iquesters\SocialEngagement\Support\Moderation;
 use Iquesters\SocialEngagement\Support\Reader;
 use Iquesters\SocialEngagement\Support\Webhook;
 use Iquesters\SocialEngagement\Tests\TestCase;
@@ -224,6 +226,42 @@ class ReaderTest extends TestCase
             $this->assertSame(SocialAccount::CONNECTED, $account->status);
             $this->assertNotNull($account->last_error);
         }
+    }
+
+    public function test_when_the_account_itself_can_not_be_read_no_post_is_hidden_or_deleted(): void
+    {
+        $tag = $this->club();
+        $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}"), $this->instagramPost('2', "@platform @bookclub {$tag}"));
+        // What Instagram really says then: the same code as for a post that is gone.
+        $this->fakeInstagram(fn ($request) => Http::response(array_map(fn () => ['code' => 400, 'body' => json_encode(['error' => [
+            'message' => "Unsupported get request. Object with ID '900' does not exist, cannot be loaded due to missing permissions, or does not support this operation.",
+            'type' => 'GraphMethodException', 'code' => 100, 'error_subcode' => 33,
+        ]])], json_decode($request->data()['batch'], true))));
+        foreach (range(1, 3) as $visit) {
+            $this->travel(4)->days();
+            $this->assertSame(2, $this->visit()['total'], "Visit {$visit}");
+        }
+        $this->assertSame(0, SocialPost::query()->whereNotNull('missing_since')->count());
+        $this->assertStringContainsString('does not exist', (string) SocialAccount::query()->sole()->last_error);
+    }
+
+    public function test_an_approved_post_waits_again_when_its_text_changes(): void
+    {
+        $tag = $this->club(['approve_first' => true]);
+        $this->posted($this->instagramPost('1', $text = "@platform @bookclub {$tag}"));
+        $status = fn (): string => SocialPostPlacement::query()->sole()->status;
+        Moderation::show(SocialPostPlacement::query()->sole());
+        // More likes: still the text they approved.
+        $this->posted($this->instagramPost('1', $text, ['like_count' => 90]));
+        $this->assertSame(SocialPostPlacement::SHOWN, $status());
+        $this->posted($this->instagramPost('1', $text.' and something else'));
+        $this->assertSame(SocialPostPlacement::WAITING, $status());
+
+        // Without approving first it stays.
+        SocialGallery::query()->update(['approve_first' => false]);
+        Moderation::show(SocialPostPlacement::query()->sole());
+        $this->posted($this->instagramPost('1', $text.' and more'));
+        $this->assertSame(SocialPostPlacement::SHOWN, $status());
     }
 
     public function test_a_mention_waits_until_someone_connects_again(): void

@@ -182,7 +182,7 @@ abstract class TestCase extends Orchestra
                 preg_match('/mentioned_media\.media_id\((\d+)\)/', urldecode($call['relative_url']), $id);
                 $post = $posts[$id[1]] ?? null;
 
-                return ['code' => $post ? 200 : 400, 'body' => json_encode($post ? ['mentioned_media' => $post] : ['error' => ['message' => 'Not a valid media ID', 'code' => 100]])];
+                return ['code' => $post ? 200 : 400, 'body' => json_encode($post ? ['mentioned_media' => $post] : ['error' => ['message' => '(#100) Param media_id is not a valid instagram media ID', 'code' => 100]])];
             }, json_decode($request->data()['batch'], true)));
         });
     }

@@ -196,6 +196,10 @@ class Reader
                 if ($known->caption !== $caption) {
                     // Another text than the one an admin looked at: a report hides it again.
                     SocialPostPlacement::query()->where('post_id', $saved->id)->update(['checked_at' => null]);
+                    // Nor the one they approved.
+                    SocialPostPlacement::query()->where('post_id', $saved->id)->where('status', SocialPostPlacement::SHOWN)
+                        ->whereIn('organisation_id', $galleries->where('approve_first', true)->keys())
+                        ->update(['status' => SocialPostPlacement::WAITING, 'updated_by' => Author::SYSTEM]);
                 }
             }
             // An event of before had this hashtag: its posts stay there.

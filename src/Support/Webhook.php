@@ -45,7 +45,7 @@ final class Webhook
                 $post = self::id($change['value']['media_id'] ?? null);
                 // With a comment_id: named in a comment, not in the post itself.
                 if (($change['field'] ?? null) === 'mentions' && $account && $post && empty($change['value']['comment_id'])
-                    && SocialAccount::query()->where('external_id', $account)->where('status', SocialAccount::CONNECTED)->exists()) {
+                    && SocialAccount::query()->where('external_id', $account)->exists()) {
                     ReadMentionJob::dispatch($account, $post);
                 }
             }

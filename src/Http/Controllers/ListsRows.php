@@ -35,4 +35,10 @@ trait ListsRows
     {
         return is_string($value = $request->query($key)) ? trim($value) : '';
     }
+
+    /** Words other people wrote, for a list: the generic table puts a value on the page as HTML, so nothing here may be a tag. */
+    private static function plain(?string $text): string
+    {
+        return str_replace(['<', '>'], ['‹', '›'], (string) $text);
+    }
 }

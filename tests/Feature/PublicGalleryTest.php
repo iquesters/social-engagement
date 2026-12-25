@@ -129,6 +129,32 @@ class PublicGalleryTest extends TestCase
         $this->assertSame(['kept', 'open'], SocialPostReport::query()->orderBy('id')->pluck('status')->all());
     }
 
+    public function test_a_post_one_organisation_kept_is_still_hidden_by_a_report_for_another_and_after_a_change(): void
+    {
+        $other = $this->makeOrganisation('Other Club');
+        $this->gallery($other, 'otherclub');
+        $theirs = $this->makeEvent($other, ['title' => 'Their Party']);
+        $tag = SocialHashtag::query()->where('subject_uid', $theirs->uid)->sole()->tag;
+        $text = "@platform @bookclub @otherclub #{$this->tag} #{$tag}";
+        $this->posted($this->instagramPost('9', $text));
+        $places = SocialPostPlacement::query()->whereHas('post', fn ($q) => $q->where('external_id', '9'))->orderBy('id')->get();
+        $status = fn (): array => $places->map(fn (SocialPostPlacement $place) => $place->fresh()->status)->all();
+        $report = fn () => Moderation::report($places[0]->post, 'other', null, $this->makeUser()->id);
+
+        $report();
+        Moderation::show($places[0]);
+        $places[1]->fresh()->update(['status' => SocialPostPlacement::SHOWN]);
+        $report();
+        $this->assertSame([SocialPostPlacement::SHOWN, SocialPostPlacement::REPORTED], $status());
+        // More likes change nothing; another text has to be looked at again.
+        $this->posted($this->instagramPost('9', $text, ['like_count' => 80]));
+        $report();
+        $this->assertSame(SocialPostPlacement::SHOWN, $status()[0]);
+        $this->posted($this->instagramPost('9', $text.' and more'));
+        $report();
+        $this->assertSame(SocialPostPlacement::REPORTED, $status()[0]);
+    }
+
     public function test_reports_are_limited(): void
     {
         $this->actingAs($this->makeUser());

@@ -209,6 +209,60 @@ class ReaderTest extends TestCase
         $job->assertReleased(60);
     }
 
+    public function test_a_post_without_an_answer_is_tried_again(): void
+    {
+        $this->club();
+        foreach ([['code' => 400, 'body' => json_encode(['error' => ['message' => 'Too many calls', 'code' => 4]])], null] as $item) {
+            $this->fakeInstagram(fn () => Http::response([$item]));
+            try {
+                app(Reader::class)->mention('900', '1');
+                $this->fail('The job must try again.');
+            } catch (InstagramFailed) {
+            }
+            $account = SocialAccount::query()->sole();
+            $this->assertSame(SocialAccount::CONNECTED, $account->status);
+            $this->assertNotNull($account->last_error);
+        }
+    }
+
+    public function test_a_mention_waits_until_someone_connects_again(): void
+    {
+        $tag = $this->club();
+        // This one finds out that the access is gone.
+        $this->instagram(190);
+        $job = (new ReadMentionJob('900', '1'))->withFakeQueueInteractions();
+        $job->job->attempts = 9;
+        $job->handle(app(Reader::class));
+        $job->assertReleased(7200);
+        $this->assertSame(SocialAccount::BROKEN, SocialAccount::query()->sole()->status);
+        // Told while it is broken: kept too.
+        Queue::fake();
+        $this->meta(['media_id' => '2'])->assertOk();
+        Queue::assertPushed(ReadMentionJob::class, 1);
+
+        SocialAccount::query()->sole()->update(['status' => SocialAccount::CONNECTED]);
+        $this->instagram([$this->instagramPost('1', "@platform @bookclub {$tag}")]);
+        $this->assertTrue(app(Reader::class)->mention('900', '1'));
+        $this->assertSame(1, SocialPost::query()->count());
+        // Connected, and Instagram never finds it: it ends.
+        $job = (new ReadMentionJob('900', '3'))->withFakeQueueInteractions();
+        $job->job->attempts = 9;
+        $job->handle(app(Reader::class));
+        $job->assertNotReleased();
+    }
+
+    public function test_the_system_reads_posts_not_the_person_who_has_the_page_open(): void
+    {
+        $tag = $this->club();
+        $post = $this->instagramPost('1', "@platform @bookclub {$tag}");
+        $this->posted($post);
+        $this->travel(4)->days();
+        $this->actingAs($this->makeUser());
+        $this->instagram([['like_count' => 50] + $post]);
+        $this->visit();
+        $this->assertSame([50, 0, 0], [SocialPost::query()->sole()->like_count, SocialPost::query()->sole()->updated_by, SocialAccount::query()->sole()->updated_by]);
+    }
+
     public function test_no_token_is_in_an_address(): void
     {
         $tag = $this->club();

@@ -113,9 +113,9 @@ class PostController extends Controller
             // The opened record's title.
             'name' => $placement->post->username ? '@'.$placement->post->username : 'Instagram post',
             'username' => $placement->post->username ? '@'.$placement->post->username : 'Not given',
-            'event' => $titles[$placement->hashtag->subject_uid] ?? 'Deleted event',
+            'event' => self::plain($titles[$placement->hashtag->subject_uid] ?? 'Deleted event'),
             'hashtag' => '#'.$placement->hashtag->tag,
-            'caption' => mb_strimwidth((string) $placement->post->caption, 0, 120, '…'),
+            'caption' => self::plain(mb_strimwidth((string) $placement->post->caption, 0, 120, '…')),
             'status' => $placement->status,
             'status_label' => MasterList::label(SocialPostPlacement::STATUS_LIST, $placement->status),
             'status_tone' => self::TONES[$placement->status] ?? 'secondary',

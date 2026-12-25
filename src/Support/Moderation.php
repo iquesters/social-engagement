@@ -24,22 +24,23 @@ final class Moderation
     private static function decide(SocialPostPlacement $placement, string $status, string $reports, string $action): void
     {
         DB::transaction(function () use ($placement, $status, $reports, $action) {
-            $placement->update(['status' => $status]);
-            $handled = 0;
-            foreach ($placement->reports()->where('status', SocialPostReport::OPEN)->get() as $report) {
+            $places = $placement->sameGallery()->lockForUpdate()->get();
+            $open = SocialPostReport::query()->whereIn('placement_id', $places->pluck('id'))->where('status', SocialPostReport::OPEN)->get();
+            foreach ($open as $report) {
                 $report->update(['status' => $reports, 'handled_at' => now()]);
-                $handled++;
             }
-            if ($handled && $status === SocialPostPlacement::SHOWN) {
-                $placement->post->update(['checked_at' => now()]);
+            $handled = $open->count();
+            foreach ($places as $place) {
+                $place->update(['status' => $status] + ($handled && $status === SocialPostPlacement::SHOWN ? ['checked_at' => now()] : []));
             }
+            $placement->refresh();
             ActivityLog::record('social-engagement.'.$action, $placement, ['reports' => $handled]);
         });
     }
 
     /**
-     * Hidden at once, everywhere, until an admin has looked. When they kept it once, a later report
-     * only tells them: otherwise anyone could keep a post away by reporting it again and again.
+     * Hidden at once, everywhere, until an admin has looked. Where they kept it once, a later report
+     * only tells them, until the post's text changes: otherwise anyone could keep a post away by reporting it again and again.
      */
     public static function report(SocialPost $post, string $reason, ?string $note, int $userId): void
     {
@@ -48,7 +49,7 @@ final class Moderation
             foreach ($post->placements()->where('status', SocialPostPlacement::SHOWN)->lockForUpdate()->get() as $placement) {
                 $first = ! $placement->reports()->where('status', SocialPostReport::OPEN)->exists();
                 $placement->reports()->create(['user_id' => $userId, 'reason' => $reason, 'note' => $note, 'status' => SocialPostReport::OPEN]);
-                if (! $post->checked_at) {
+                if (! $placement->checked_at) {
                     $placement->update(['status' => SocialPostPlacement::REPORTED]);
                 }
                 ActivityLog::record('social-engagement.post_reported', $placement, ['reason' => $reason]);

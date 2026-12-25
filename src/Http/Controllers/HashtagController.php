@@ -61,10 +61,10 @@ class HashtagController extends Controller
         return [
             'uid' => $hashtag->uid,
             // The opened record's title.
-            'name' => $titles[$hashtag->subject_uid] ?? '#'.$hashtag->tag,
+            'name' => self::plain($titles[$hashtag->subject_uid] ?? '#'.$hashtag->tag),
             'tag' => $hashtag->tag,
             'hashtag' => '#'.$hashtag->tag,
-            'event' => $titles[$hashtag->subject_uid] ?? 'Deleted event',
+            'event' => self::plain($titles[$hashtag->subject_uid] ?? 'Deleted event'),
             'posts' => (int) $hashtag->getAttribute('posts'),
             'status' => $hashtag->status,
             'status_label' => MasterList::label(SocialHashtag::STATUS_LIST, $hashtag->status),

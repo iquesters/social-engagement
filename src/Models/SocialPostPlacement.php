@@ -2,15 +2,22 @@
 
 namespace Iquesters\SocialEngagement\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** Where a post shows: one hashtag's gallery. Hidden stays hidden, also when Instagram lists the post again. */
+/**
+ * Where a post shows: one hashtag's gallery. Hidden stays hidden, also when Instagram lists the post again.
+ *
+ * @property int $post_id
+ */
 class SocialPostPlacement extends SocialModel
 {
     protected $table = 'social_post_placements';
 
-    protected $fillable = ['uid', 'post_id', 'hashtag_id', 'organisation_id', 'status', 'created_by', 'updated_by'];
+    protected $fillable = ['uid', 'post_id', 'hashtag_id', 'organisation_id', 'status', 'checked_at', 'created_by', 'updated_by'];
+
+    protected $casts = ['checked_at' => 'datetime'];
 
     public const STATUS_LIST = 'social_post_status';
 
@@ -25,6 +32,18 @@ class SocialPostPlacement extends SocialModel
     public const HIDDEN = 'hidden';
 
     public const STATUSES = [self::SHOWN => 'Shown', self::WAITING => 'Waiting for you', self::REPORTED => 'Reported', self::HIDDEN => 'Hidden'];
+
+    /**
+     * This post's places in the same event's gallery, this one too: it has more than one when the
+     * event's hashtag was changed and the post has both.
+     *
+     * @return Builder<SocialPostPlacement>
+     */
+    public function sameGallery(): Builder
+    {
+        return self::query()->where('post_id', $this->post_id)
+            ->whereHas('hashtag', fn (Builder $q) => $q->where('subject_type', $this->hashtag->subject_type)->where('subject_uid', $this->hashtag->subject_uid));
+    }
 
     /** @return BelongsTo<SocialPost, $this> */
     public function post(): BelongsTo

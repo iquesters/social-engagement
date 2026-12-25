@@ -50,19 +50,23 @@ class Reader
     /**
      * Someone named this account in a post.
      *
-     * @return bool false: Instagram doesn't find the post (yet)
+     * @return bool false: Instagram doesn't find the post (yet), or someone has to connect again first
      *
      * @throws InstagramFailed Instagram didn't answer: try later
      */
     public function mention(string $instagramId, string $mediaId): bool
     {
-        $account = SocialAccount::query()->where('external_id', $instagramId)->where('status', SocialAccount::CONNECTED)->first();
-        $posts = $account ? $this->ask($account, [$mediaId]) : [];
-        if ($post = $posts[$mediaId] ?? null) {
-            $this->place($post, SocialPost::query()->where('external_id', $mediaId)->first());
+        $account = SocialAccount::query()->where('external_id', $instagramId)->first();
+        if (! $account) {
+            return true; // Disconnected meanwhile: nothing to read any more.
         }
+        $posts = $account->status === SocialAccount::CONNECTED ? $this->ask($account, [$mediaId]) : [];
+        if (! $post = $posts[$mediaId] ?? null) {
+            return false;
+        }
+        $this->place($post, SocialPost::query()->where('external_id', $mediaId)->first());
 
-        return $post !== null || ! array_key_exists($mediaId, $posts);
+        return true;
     }
 
     /**
@@ -189,12 +193,20 @@ class Reader
                 // The hashtag was taken out of the text: the person took the post back.
                 SocialPostPlacement::query()->where('post_id', $saved->id)->whereIn('status', [SocialPostPlacement::SHOWN, SocialPostPlacement::WAITING])
                     ->whereIn('hashtag_id', SocialHashtag::query()->whereNotIn('tag', $tags)->select('id'))->delete();
+                if ($known->caption !== $caption) {
+                    // Another text than the one an admin looked at: a report hides it again.
+                    SocialPostPlacement::query()->where('post_id', $saved->id)->update(['checked_at' => null]);
+                }
             }
             foreach ($matches as $hashtag) {
-                SocialPostPlacement::query()->firstOrCreate(['post_id' => $saved->id, 'hashtag_id' => $hashtag->id], [
+                $place = SocialPostPlacement::query()->firstOrCreate(['post_id' => $saved->id, 'hashtag_id' => $hashtag->id], [
                     'organisation_id' => $hashtag->organisation_id,
                     'status' => $galleries->get($hashtag->organisation_id)->approve_first ? SocialPostPlacement::WAITING : SocialPostPlacement::SHOWN,
                 ] + Author::system());
+                // Hidden or reported under this event's other hashtag: so here too.
+                if ($place->wasRecentlyCreated && $away = $place->sameGallery()->whereKeyNot($place->id)->whereIn('status', [SocialPostPlacement::HIDDEN, SocialPostPlacement::REPORTED])->value('status')) {
+                    $place->update(['status' => $away, 'updated_by' => Author::SYSTEM]);
+                }
             }
             if ($saved->placements()->doesntExist()) {
                 $saved->delete();

@@ -6,6 +6,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\SocialEngagement\Models\SocialAccount;
 use Iquesters\SocialEngagement\Support\Settings;
 
@@ -17,6 +18,8 @@ use Iquesters\SocialEngagement\Support\Settings;
  */
 class InstagramClient
 {
+    use Loggable;
+
     private const GRAPH = 'https://graph.facebook.com/';
 
     /** To list the person's Pages, be told about posts that name the account (pages_manage_metadata), and read those. */
@@ -114,6 +117,8 @@ class InstagramClient
      *
      * @param  list<string>  $mediaIds  at most 50
      * @return array<string, array<string, mixed>|null> null: Instagram doesn't find it; left out: no answer about it
+     *
+     * @throws InstagramFailed no answer about any of them
      */
     public function mentioned(SocialAccount $account, array $mediaIds): array
     {
@@ -124,6 +129,7 @@ class InstagramClient
         $answers = (array) $this->post('', $account->access_token, ['batch' => json_encode($calls), 'include_headers' => 'false'])->json();
 
         $posts = [];
+        $problem = null;
         foreach ($mediaIds as $i => $id) {
             $body = json_decode((string) ($answers[$i]['body'] ?? ''), true);
             $code = (int) ($body['error']['code'] ?? 0);
@@ -135,7 +141,13 @@ class InstagramClient
             } elseif ($code === self::NOT_FOUND && ! str_contains((string) ($body['error']['message'] ?? ''), 'field')) {
                 // (The same code about a field says nothing about the post.)
                 $posts[$id] = null;
+            } else {
+                $problem = mb_substr((string) ($body['error']['message'] ?? 'Instagram gave no answer about a post.'), 0, 200);
+                static::logWarning('Instagram gave no answer about a post', ['post' => $id, 'code' => $code, 'error' => $problem]);
             }
+        }
+        if ($posts === [] && $problem !== null) {
+            throw new InstagramFailed($problem);
         }
 
         return $posts;

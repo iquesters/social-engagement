@@ -12,6 +12,7 @@ use Iquesters\SocialEngagement\Models\SocialHashtag;
 use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Models\SocialPostReport;
+use Iquesters\SocialEngagement\Support\Hashtags;
 use Iquesters\SocialEngagement\Support\Webhook;
 use Iquesters\SocialEngagement\Tests\TestCase;
 
@@ -190,6 +191,45 @@ class AdminTest extends TestCase
         $this->postJson("/social-engagement/posts/{$placement->uid}/show")->assertOk()->assertJsonPath('data.status', 'shown');
         $this->assertDatabaseHas('activities', ['action' => 'social-engagement.post_hidden', 'organisation_id' => $club->id]);
         $this->get('/social-engagement/posts')->assertRedirect();
+    }
+
+    public function test_a_caption_and_an_event_title_are_no_html_in_the_lists(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->account();
+        $this->gallery($club);
+        $this->makeEvent($club, ['title' => 'Meet <b>2027</b>']);
+        $this->posted($this->instagramPost('1', '<img src=x onerror=alert(1)> @platform @bookclub #'.SocialHashtag::query()->sole()->tag));
+        $this->actingAs($this->memberOf($club, 'admin'));
+        foreach (['posts', 'hashtags'] as $list) {
+            $row = $this->getJson("/social-engagement/{$list}/data")->assertOk()->json('response_schema.data.0');
+            $this->assertDoesNotMatchRegularExpression('/[<>]/', implode(' ', $row));
+            $this->assertStringContainsString('Meet ‹b›2027', $row['event']);
+        }
+    }
+
+    public function test_hiding_a_post_with_both_hashtags_of_an_event_hides_it_everywhere_in_it(): void
+    {
+        $club = $this->makeOrganisation();
+        $this->account();
+        $this->gallery($club);
+        $event = $this->makeEvent($club);
+        $old = SocialHashtag::query()->sole();
+        Hashtags::change($old, 'clubparty');
+        $this->posted($this->instagramPost('1', "@platform @bookclub #{$old->tag} #clubparty"), $this->instagramPost('2', '@platform @bookclub #clubparty'));
+        $this->actingAs($this->memberOf($club, 'admin'));
+        $shown = fn (): int => $this->getJson("/api/social-engagement/v1/public/events/{$event->uid}/gallery")->assertOk()->json('response_schema.data.total');
+        $this->assertSame(2, $shown());
+        foreach (['1', '2'] as $id) {
+            $place = SocialPostPlacement::query()->whereHas('post', fn ($q) => $q->where('external_id', $id))->oldest('id')->firstOrFail();
+            $this->postJson("/social-engagement/posts/{$place->uid}/hide")->assertOk()->assertJsonPath('data.status', 'hidden');
+        }
+        $this->assertSame(0, $shown());
+        // The other hashtag is written into the text later: still hidden.
+        $this->posted($this->instagramPost('2', "@platform @bookclub #{$old->tag} #clubparty"));
+        $this->assertSame([4, 0], [SocialPostPlacement::query()->count(), $shown()]);
+        $this->postJson("/social-engagement/posts/{$place->uid}/show")->assertOk();
+        $this->assertSame(1, $shown());
     }
 
     public function test_an_admin_fetches_the_posts_with_a_gap_and_a_limit(): void

@@ -59,8 +59,6 @@ return new class extends Migration
             $table->timestamp('last_seen_at')->nullable();
             // Since when Instagram no longer finds it: hidden, and deleted when it still doesn't a day later.
             $table->timestamp('missing_since')->nullable();
-            // An admin looked at a report and kept the post: later reports no longer hide it by themselves.
-            $table->timestamp('checked_at')->nullable();
         });
 
         $this->create('social_post_placements', function (Blueprint $table) {
@@ -68,6 +66,8 @@ return new class extends Migration
             $table->foreignId('hashtag_id')->constrained('social_hashtags')->cascadeOnDelete();
             $table->foreignId('organisation_id')->constrained('organisations')->cascadeOnDelete();
             $table->string('status', 16);
+            // An admin looked at a report and kept the post: later reports no longer hide it by themselves.
+            $table->timestamp('checked_at')->nullable();
             $table->unique(['post_id', 'hashtag_id']);
             $table->index(['organisation_id', 'status']);
         });

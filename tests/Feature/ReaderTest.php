@@ -97,6 +97,41 @@ class ReaderTest extends TestCase
         $this->assertSame([2, 2], [SocialPost::query()->count(), SocialPostPlacement::query()->count()]);
     }
 
+    public function test_without_the_organisers_name_the_platform_and_the_hashtag_are_enough(): void
+    {
+        $tag = $this->club(['handle' => null]);
+        $this->posted(
+            $this->instagramPost('1', "@platform Great day {$tag}!"),
+            $this->instagramPost('2', "Only the hashtag {$tag}"),
+            $this->instagramPost('3', '@platform but no hashtag'),
+        );
+        $this->assertSame(['1'], SocialPost::query()->pluck('external_id')->all());
+        $this->assertSame("Post on Instagram with @platform {$tag} and your photo shows here.", $this->visit()['how_to']['text']);
+        $this->assertNull($this->visit()['how_to']['organiser']);
+
+        // They give it later: from now on it is needed; what was saved stays.
+        SocialGallery::query()->sole()->update(['handle' => 'bookclub']);
+        $this->posted($this->instagramPost('4', "@platform {$tag}"), $this->instagramPost('5', "@platform @bookclub {$tag}"));
+        $this->assertEqualsCanonicalizing(['1', '5'], SocialPost::query()->pluck('external_id')->all());
+    }
+
+    public function test_a_gallery_starts_off_and_off_again_keeps_its_posts_but_shows_and_takes_none(): void
+    {
+        $tag = $this->club();
+        $this->assertFalse(SocialGallery::create(['organisation_id' => $this->makeOrganisation('New Club')->id])->fresh()->active);
+        $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}"));
+        $this->assertSame(1, $this->visit()['total']);
+
+        $gallery = SocialGallery::query()->where('handle', 'bookclub')->sole();
+        $gallery->update(['active' => false]);
+        $this->posted($this->instagramPost('2', "@platform @bookclub {$tag}"));
+        $this->assertNull($this->visit());
+        $this->assertSame(['1'], SocialPost::query()->pluck('external_id')->all());
+
+        $gallery->update(['active' => true]);
+        $this->assertSame(1, $this->visit()['total']);
+    }
+
     public function test_approve_first_waits_and_a_hidden_post_stays_hidden(): void
     {
         $tag = $this->club(['approve_first' => true]);
@@ -128,15 +163,46 @@ class ReaderTest extends TestCase
         $data = $this->visit();
         Http::assertSentCount(1);
         $this->assertSame(['https://scontent.cdninstagram.com/new.jpg'], array_column($data['posts'], 'media_url'));
-        // One odd answer deletes nothing: 3 is only hidden, and not asked about again for a day.
+        // Both records stay; 3 is not asked about again for a day.
         $this->assertEqualsCanonicalizing(['1', '3'], SocialPost::query()->pluck('external_id')->all());
+        $three = fn (): SocialPost => SocialPost::query()->where('external_id', '3')->sole();
+        $this->assertSame([false, true], [$three()->missing_since === null, $three()->gone_at === null]);
         $this->travel(1)->hours();
         $this->assertSame(1, $this->visit()['total']);
         Http::assertSentCount(1);
 
+        // Still not found a day later: kept, and never asked about again by a visit.
         $this->travel(24)->hours();
         $this->assertSame(1, $this->visit()['total']);
-        $this->assertSame('1', SocialPost::query()->sole()->external_id);
+        $this->assertNotNull($three()->gone_at);
+        $this->travel(30)->days();
+        $this->assertSame(1, $this->visit()['total']);
+        $asked = urldecode(urldecode(Http::recorded()->last()[0]->body()));
+        $this->assertStringContainsString('media_id(1)', $asked);
+        $this->assertStringNotContainsString('media_id(3)', $asked);
+        $this->assertSame(2, SocialPost::query()->count());
+    }
+
+    public function test_a_super_admin_sets_after_how_long_a_post_is_asked_about_again(): void
+    {
+        $tag = $this->club();
+        $post = $this->instagramPost('1', "@platform @bookclub {$tag}", ['timestamp' => now()->toIso8601String()]);
+        $this->posted($post);
+        $this->instagram([$post]);
+        $this->settings(['check_first_day_hours' => 2, 'check_later_days' => 1]);
+        $this->travel(119)->minutes();
+        $this->visit();
+        Http::assertNothingSent();
+        $this->travel(2)->minutes();
+        $this->visit();
+        Http::assertSentCount(1);
+
+        $this->travel(23)->hours(); // The first day is over.
+        $this->visit();
+        Http::assertSentCount(1);
+        $this->travel(2)->hours();
+        $this->visit();
+        Http::assertSentCount(2);
     }
 
     public function test_a_hidden_post_that_is_found_again_shows_again(): void

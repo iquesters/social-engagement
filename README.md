@@ -4,11 +4,11 @@ Instagram galleries for organisations and their events: people post with the eve
 
 ## How a post gets into a gallery
 
-It needs all three:
+It needs in the caption:
 
-1. the **event's hashtag** in the caption;
-2. the **organiser's Instagram name** in the caption;
-3. the **platform's Instagram name** in the caption.
+1. the **platform's Instagram name**;
+2. the **event's hashtag**;
+3. the **organiser's Instagram name**, when the organiser gave one.
 
 Meta tells the app about each post that names the platform's account (a webhook); nothing asks Instagram on a timer.
 

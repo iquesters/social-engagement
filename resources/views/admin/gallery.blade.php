@@ -8,7 +8,7 @@
         <div class="card-body">
             <h5 class="fs-6 mb-1">Photo gallery of {{ $organisation->name }}</h5>
             <p class="text-muted small mb-2">
-                People post on Instagram and write {{ $platform !== '' ? '@'.$platform.', ' : '' }}your name and the event's hashtag in the caption. Their posts show on the event's page.
+                People post on Instagram and write {{ $platform === '' ? '' : '@'.$platform.($formData['handle'] === '' ? ' and ' : ', ') }}{{ $formData['handle'] === '' ? '' : 'your name and ' }}the event's hashtag in the caption. Their posts show on the event's page.
             </p>
             @if (! $on)
                 <div class="alert alert-info small py-2">Photo galleries aren't switched on for this platform yet. You can fill this in already.</div>
@@ -20,7 +20,7 @@
             @include('userinterface::components.form', [
                 'id' => $formId,
                 'entity_uid' => $organisation->uid,
-                'form_mode' => $formData['handle'] === '' ? 'edit' : 'view',
+                'form_mode' => $formData['active'] || $formData['handle'] !== '' ? 'view' : 'edit',
                 'formData' => json_encode($formData, JSON_UNESCAPED_UNICODE),
             ])
         </div>

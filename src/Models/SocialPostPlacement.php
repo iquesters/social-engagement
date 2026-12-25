@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Where a post shows: one hashtag's gallery. Hidden stays hidden, also when Instagram lists the post again.
  *
  * @property int $post_id
+ * @property string $status
  */
 class SocialPostPlacement extends SocialModel
 {
@@ -31,7 +32,10 @@ class SocialPostPlacement extends SocialModel
 
     public const HIDDEN = 'hidden';
 
-    public const STATUSES = [self::SHOWN => 'Shown', self::WAITING => 'Waiting for you', self::REPORTED => 'Reported', self::HIDDEN => 'Hidden'];
+    /** What an admin sees while Instagram doesn't find the post (its missing_since). Never saved: found again, it has the status it had. */
+    public const DELETED = 'deleted';
+
+    public const STATUSES = [self::SHOWN => 'Shown', self::WAITING => 'Waiting for you', self::REPORTED => 'Reported', self::HIDDEN => 'Hidden', self::DELETED => 'Deleted'];
 
     /**
      * This post's places in the same event's gallery, this one too: it has more than one when the
@@ -43,6 +47,12 @@ class SocialPostPlacement extends SocialModel
     {
         return self::query()->where('post_id', $this->post_id)
             ->whereHas('hashtag', fn (Builder $q) => $q->where('subject_type', $this->hashtag->subject_type)->where('subject_uid', $this->hashtag->subject_uid));
+    }
+
+    /** The status an admin sees. */
+    public function shownStatus(): string
+    {
+        return $this->post->missing_since ? self::DELETED : $this->status;
     }
 
     /** @return BelongsTo<SocialPost, $this> */

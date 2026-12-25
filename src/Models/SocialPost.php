@@ -9,9 +9,9 @@ class SocialPost extends SocialModel
 {
     protected $table = 'social_posts';
 
-    protected $fillable = ['uid', 'external_id', 'permalink', 'media_type', 'media_url', 'username', 'caption', 'like_count', 'comments_count', 'posted_at', 'last_seen_at', 'missing_since', 'created_by', 'updated_by'];
+    protected $fillable = ['uid', 'external_id', 'permalink', 'media_type', 'media_url', 'username', 'caption', 'like_count', 'comments_count', 'posted_at', 'last_seen_at', 'missing_since', 'gone_at', 'created_by', 'updated_by'];
 
-    protected $casts = ['posted_at' => 'datetime', 'last_seen_at' => 'datetime', 'missing_since' => 'datetime', 'like_count' => 'integer', 'comments_count' => 'integer'];
+    protected $casts = ['posted_at' => 'datetime', 'last_seen_at' => 'datetime', 'missing_since' => 'datetime', 'gone_at' => 'datetime', 'like_count' => 'integer', 'comments_count' => 'integer'];
 
     /** @return HasMany<SocialPostPlacement, $this> */
     public function placements(): HasMany

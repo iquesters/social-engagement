@@ -34,6 +34,7 @@ class PostController extends Controller
         SocialPostPlacement::WAITING => 'warning',
         SocialPostPlacement::REPORTED => 'danger',
         SocialPostPlacement::HIDDEN => 'secondary',
+        SocialPostPlacement::DELETED => 'secondary',
     ];
 
     /** The list's own page, for links in emails (its address holds the table's uid). */
@@ -47,23 +48,28 @@ class PostController extends Controller
 
     public function data(Request $request, Reader $reader): JsonResponse
     {
-        // Those Instagram didn't find a day ago: found now, they are back in the list.
-        $reader->check(SocialPost::query()->whereNotNull('missing_since')
+        // Those Instagram didn't find a day ago: found now, they have their status back.
+        $reader->check(SocialPost::query()->whereNotNull('missing_since')->whereNull('gone_at')
             ->whereHas('placements', fn (Builder $q) => $q->whereIn('organisation_id', SocialAccess::shownOrganisationIds($request->user())))
             ->oldest('missing_since')->limit(self::READ_AGAIN)->get());
 
-        $query = $this->scoped($request)->whereHas('post', fn (Builder $q) => $q->whereNull('missing_since'));
-        if (isset(SocialPostPlacement::STATUSES[$status = self::text($request, 'status')])) {
-            $query->where('status', $status);
+        $query = $this->scoped($request);
+        $status = self::text($request, 'status');
+        if ($status === SocialPostPlacement::DELETED) {
+            $query->whereHas('post', fn (Builder $q) => $q->whereNotNull('missing_since'));
+        } elseif (isset(SocialPostPlacement::STATUSES[$status])) {
+            $query->where('status', $status)->whereHas('post', fn (Builder $q) => $q->whereNull('missing_since'));
         }
         if ($search = self::text($request, 'search')) {
             $like = '%'.addcslashes(ltrim($search, '@#'), '%_\\').'%';
             $query->whereHas('post', fn (Builder $q) => $q->where('username', 'like', $like)->orWhere('caption', 'like', $like));
         }
 
-        $when = SocialPost::query()->selectRaw('coalesce(social_posts.posted_at, social_post_placements.created_at)')->whereColumn('social_posts.id', 'social_post_placements.post_id');
+        $post = SocialPost::query()->whereColumn('social_posts.id', 'social_post_placements.post_id');
+        $when = (clone $post)->selectRaw('coalesce(social_posts.posted_at, social_post_placements.created_at)');
+        $shown = (clone $post)->selectRaw('case when social_posts.missing_since is null then social_post_placements.status else ? end', [SocialPostPlacement::DELETED]);
 
-        return $this->rows($request, $query, ['status_label' => 'status', 'when' => $when], function ($placements) {
+        return $this->rows($request, $query, ['status_label' => $shown, 'when' => $when], function ($placements) {
             $titles = EventSubject::titles($placements->pluck('hashtag'));
 
             return $placements->map(fn (SocialPostPlacement $placement) => self::row($placement, $titles));
@@ -120,6 +126,9 @@ class PostController extends Controller
     /** @param  array<string, string>  $titles */
     private static function row(SocialPostPlacement $placement, array $titles): array
     {
+        $status = $placement->shownStatus();
+        $deleted = $status === SocialPostPlacement::DELETED;
+
         return [
             'uid' => $placement->uid,
             // The opened record's title.
@@ -128,13 +137,13 @@ class PostController extends Controller
             'event' => self::plain($titles[$placement->hashtag->subject_uid] ?? 'Deleted event'),
             'hashtag' => '#'.$placement->hashtag->tag,
             'caption' => self::plain(mb_strimwidth((string) $placement->post->caption, 0, 120, '…')),
-            'status' => $placement->status,
-            'status_label' => MasterList::label(SocialPostPlacement::STATUS_LIST, $placement->status),
-            'status_tone' => self::TONES[$placement->status] ?? 'secondary',
+            'status' => $status,
+            'status_label' => MasterList::label(SocialPostPlacement::STATUS_LIST, $status),
+            'status_tone' => self::TONES[$status] ?? 'secondary',
             'when' => LocalTime::show($placement->post->posted_at ?? $placement->created_at, 'datetime') ?: null,
             // Also a post that shows, while a report is open: Show closes it.
-            'can_show' => $placement->status === SocialPostPlacement::SHOWN && ! $placement->getAttribute('reported') ? '0' : '1',
-            'can_hide' => $placement->status === SocialPostPlacement::HIDDEN ? '0' : '1',
+            'can_show' => $deleted || ($status === SocialPostPlacement::SHOWN && ! $placement->getAttribute('reported')) ? '0' : '1',
+            'can_hide' => $deleted || $status === SocialPostPlacement::HIDDEN ? '0' : '1',
         ];
     }
 }

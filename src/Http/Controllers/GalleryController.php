@@ -82,7 +82,7 @@ class GalleryController extends Controller
         $active = (bool) ($data['active'] ?? false);
         $typed = trim((string) ($data['handle'] ?? ''));
         $handle = Caption::handle($typed);
-        if (($typed !== '' && ! $handle) || ($active && ! $handle)) {
+        if ($typed !== '' && ! $handle) {
             throw ValidationException::withMessages(['handle' => 'Enter your Instagram name, for example @riversidealumni.']);
         }
 
@@ -192,7 +192,8 @@ class GalleryController extends Controller
         try {
             $account = $this->connector->finish($text('code'));
         } catch (InstagramFailed $e) {
-            static::logWarning('Instagram was not connected', ['error' => $e->getMessage()]);
+            // Without the names of the accounts the person has.
+            static::logWarning('Instagram was not connected', ['error' => preg_replace('/@[\w.]+\w/', '@…', $e->getMessage())]);
 
             return $this->back($e->getMessage(), false);
         }

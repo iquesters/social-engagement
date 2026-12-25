@@ -51,7 +51,7 @@ final class SocialForms
             'modes' => ['edit' => ['allowCancel' => true, 'allowDelete' => false], 'view' => ['allowDelete' => false]],
             'fields' => [
                 ['id' => 'active', 'label' => 'Show the photo gallery on our event pages', 'type' => 'checkbox', 'size' => 12],
-                ['id' => 'handle', 'label' => 'Your Instagram name', 'type' => 'text', 'maxLength' => 200, 'placeholder' => 'e.g. @riversidealumni', 'helperText' => 'People write this name in their post, so we know it is about you.'],
+                ['id' => 'handle', 'label' => 'Your Instagram name', 'type' => 'text', 'maxLength' => 200, 'placeholder' => 'e.g. @riversidealumni', 'helperText' => 'Optional. If you give it, people must write this name in their post too.'],
                 ['id' => 'new_posts', 'label' => 'New posts', 'type' => 'radio', 'required' => true, 'default' => 'show', 'inline' => false, 'options' => [
                     ['value' => 'show', 'label' => 'Show them straight away'],
                     ['value' => 'approve', 'label' => 'Wait until we approve them'],

@@ -33,17 +33,11 @@ class Reader
 {
     use Loggable;
 
-    /** A post on a page someone opens is asked about again after this long, on its first day. */
-    private const CHECK_AFTER_HOURS = 6;
-
-    /** And later: its picture's address works for about 4 days. */
-    private const CHECK_AFTER_DAYS = 3;
-
     /** Between two tries, when Instagram doesn't answer. */
     private const TRY_AGAIN_MINUTES = 10;
 
-    /** A post Instagram no longer finds is hidden at once, and asked about again after this long: deleted if it is still not found. */
-    private const GONE_AFTER_HOURS = 24;
+    /** A post Instagram no longer finds is off the page at once, and asked about once more after this long. */
+    private const MISSING_AGAIN_HOURS = 24;
 
     public function __construct(private readonly InstagramClient $instagram) {}
 
@@ -73,7 +67,7 @@ class Reader
      * The posts someone is about to see: those not looked at for a while are read again.
      *
      * @param  Collection<int, SocialPost>  $posts
-     * @return bool whether anything was read or deleted: load them again
+     * @return bool whether anything was read, or no longer found: load them again
      */
     public function check(Collection $posts): bool
     {
@@ -91,7 +85,7 @@ class Reader
      * Asks Instagram about these posts now, in one call.
      *
      * @param  Collection<int, SocialPost>  $posts  at most 50
-     * @return bool whether anything was read or deleted
+     * @return bool whether anything was read, or no longer found
      *
      * @throws InstagramFailed Instagram didn't answer: try later
      */
@@ -115,7 +109,7 @@ class Reader
                 $changed = true;
             } elseif (array_key_exists($post->external_id, $answers) && (! $post->missing_since || self::due($post))) {
                 // Deleted on Instagram, made private, or our name was taken out.
-                $post->missing_since ? $post->delete() : $post->update(['missing_since' => now(), 'updated_by' => Author::SYSTEM]);
+                $post->update([$post->missing_since ? 'gone_at' : 'missing_since' => now(), 'updated_by' => Author::SYSTEM]);
                 $changed = true;
             }
         }
@@ -126,11 +120,12 @@ class Reader
     private static function due(SocialPost $post): bool
     {
         if ($post->missing_since) {
-            return $post->missing_since->lt(now()->subHours(self::GONE_AFTER_HOURS));
+            return ! $post->gone_at && $post->missing_since->lt(now()->subHours(self::MISSING_AGAIN_HOURS));
         }
         $firstDay = ($post->posted_at ?? $post->created_at)?->gt(now()->subDay());
+        $conf = Settings::conf();
 
-        return ! $post->last_seen_at || $post->last_seen_at->lt($firstDay ? now()->subHours(self::CHECK_AFTER_HOURS) : now()->subDays(self::CHECK_AFTER_DAYS));
+        return ! $post->last_seen_at || $post->last_seen_at->lt($firstDay ? now()->subHours((int) $conf->check_first_day_hours) : now()->subDays((int) $conf->check_later_days));
     }
 
     /**
@@ -165,7 +160,7 @@ class Reader
     {
         $caption = is_string($post['caption'] ?? null) ? $post['caption'] : '';
         $tags = Caption::hashtags($caption);
-        $galleries = SocialGallery::query()->where('active', true)->whereNotNull('handle')->get()->keyBy('organisation_id');
+        $galleries = SocialGallery::query()->where('active', true)->get()->keyBy('organisation_id');
         $matches = SocialHashtag::query()->whereIn('tag_in_use', $tags)->where('active_until', '>', now())->whereIn('organisation_id', $galleries->keys())->get()
             ->filter(fn (SocialHashtag $hashtag) => self::belongs($caption, (string) $galleries->get($hashtag->organisation_id)?->handle));
         $link = self::address($post['permalink'] ?? null, 'instagram.com');
@@ -186,6 +181,7 @@ class Reader
                 'posted_at' => self::time($post['timestamp'] ?? null),
                 'last_seen_at' => now(),
                 'missing_since' => null,
+                'gone_at' => null,
                 'updated_by' => Author::SYSTEM,
             ] + ($known ? [] : Author::system()));
 
@@ -195,7 +191,7 @@ class Reader
                     ->whereIn('hashtag_id', SocialHashtag::query()->whereNotIn('tag', $tags)->select('id'))->delete();
                 if ($known->caption !== $caption) {
                     // Another text than the one an admin looked at: a report hides it again.
-                    SocialPostPlacement::query()->where('post_id', $saved->id)->update(['checked_at' => null]);
+                    SocialPostPlacement::query()->where('post_id', $saved->id)->update(['checked_at' => null, 'updated_by' => Author::SYSTEM]);
                     // Nor the one they approved; also while the gallery is off, for when it is on again.
                     SocialPostPlacement::query()->where('post_id', $saved->id)->where('status', SocialPostPlacement::SHOWN)
                         ->whereIn('organisation_id', SocialGallery::query()->where('approve_first', true)->select('organisation_id'))
@@ -225,8 +221,9 @@ class Reader
 
     private static function belongs(string $caption, string $organiser): bool
     {
-        return Caption::names($caption, $organiser)
-            && Caption::names($caption, Settings::platformHandle());
+        // The organisation's name only when it gave one.
+        return Caption::names($caption, Settings::platformHandle())
+            && ($organiser === '' || Caption::names($caption, $organiser));
     }
 
     /** A video's cover; the first one of several. */

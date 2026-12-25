@@ -24,7 +24,7 @@ return new class extends Migration
         $this->create('social_galleries', function (Blueprint $table) {
             $table->foreignId('organisation_id')->unique()->constrained('organisations')->cascadeOnDelete();
             $table->boolean('active')->default(false);
-            // The organisation's Instagram name, without @.
+            // The organisation's Instagram name, without @; when given, a post must name it too.
             $table->string('handle', 64)->nullable();
             // New posts wait for an admin.
             $table->boolean('approve_first')->default(false);
@@ -57,8 +57,10 @@ return new class extends Migration
             $table->unsignedInteger('comments_count')->nullable();
             $table->timestamp('posted_at')->nullable();
             $table->timestamp('last_seen_at')->nullable();
-            // Since when Instagram no longer finds it: hidden, and deleted when it still doesn't a day later.
+            // Since when Instagram no longer finds it: off the public page, "Deleted" for admins.
             $table->timestamp('missing_since')->nullable();
+            // Still not found a day later: only Fetch now asks about it again.
+            $table->timestamp('gone_at')->nullable();
         });
 
         $this->create('social_post_placements', function (Blueprint $table) {

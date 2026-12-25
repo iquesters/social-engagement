@@ -53,7 +53,7 @@ final class PublicGallery
     {
         $gallery = SocialGallery::for($organisationId);
 
-        return $gallery?->active && $gallery->handle ? $gallery : null;
+        return $gallery?->active ? $gallery : null;
     }
 
     /** @param  Builder<SocialHashtag>  $hashtags */
@@ -64,7 +64,7 @@ final class PublicGallery
         $load = fn () => $shown()->whereNull('missing_since')
             ->orderByDesc('posted_at')->orderByDesc('id')->paginate(self::PER_PAGE, ['*'], 'page', $page);
         $posts = $load();
-        if (app(Reader::class)->check($posts->getCollection()->concat($shown()->whereNotNull('missing_since')->oldest('missing_since')->limit(self::PER_PAGE)->get()))) {
+        if (app(Reader::class)->check($posts->getCollection()->concat($shown()->whereNotNull('missing_since')->whereNull('gone_at')->oldest('missing_since')->limit(self::PER_PAGE)->get()))) {
             $posts = $load();
         }
         if ($posts->total() === 0 && ! $howTo) {
@@ -107,9 +107,9 @@ final class PublicGallery
 
         return [
             'hashtag' => '#'.$hashtag->tag,
-            'organiser' => '@'.$gallery->handle,
+            'organiser' => $gallery->handle ? '@'.$gallery->handle : null,
             'platform' => $platform !== '' ? '@'.$platform : null,
-            'text' => 'Post on Instagram with '.($platform !== '' ? "@{$platform} " : '')."@{$gallery->handle} #{$hashtag->tag} and your photo shows here.",
+            'text' => 'Post on Instagram with '.($platform !== '' ? "@{$platform} " : '').($gallery->handle ? "@{$gallery->handle} " : '')."#{$hashtag->tag} and your photo shows here.",
         ];
     }
 }

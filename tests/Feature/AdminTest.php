@@ -37,7 +37,11 @@ class AdminTest extends TestCase
         $this->assertSame($admin->id, (int) SocialGallery::for($club->id)->created_by);
         $this->assertDatabaseHas('activities', ['action' => 'social-engagement.gallery_changed', 'organisation_id' => $club->id]);
 
-        $this->putJson("/social-engagement/gallery/{$club->uid}", ['active' => true, 'handle' => '', 'new_posts' => 'show'])->assertJsonValidationErrors('handle');
+        $this->get('/social-engagement/gallery')->assertSee('@platform, your name and the event');
+        $this->putJson("/social-engagement/gallery/{$club->uid}", ['active' => true, 'handle' => 'two words', 'new_posts' => 'show'])->assertJsonValidationErrors('handle');
+        // Their name is optional.
+        $this->putJson("/social-engagement/gallery/{$club->uid}", ['active' => true, 'handle' => '', 'new_posts' => 'show'])->assertOk()->assertJsonPath('data.handle', '');
+        $this->get('/social-engagement/gallery')->assertSee('@platform and the event')->assertDontSee('your name and');
         $this->putJson("/social-engagement/gallery/{$other->uid}", ['active' => true, 'handle' => 'x', 'new_posts' => 'show'])->assertNotFound();
         // Only super-admins connect Instagram.
         $this->get('/social-engagement/gallery')->assertDontSee('Connect Instagram');
@@ -248,6 +252,10 @@ class AdminTest extends TestCase
         $names = fn (string $sort): array => array_column($this->getJson('/social-engagement/posts/data?sort='.$sort)->assertOk()->json('response_schema.data'), 'username');
         $this->assertSame(['@person2', '@person1', '@person3'], $names('when'));
         $this->assertSame(['@person3', '@person1', '@person2'], $names('-when'));
+        // The status sorts by what is seen: "deleted" is not the saved one.
+        SocialPost::query()->where('external_id', '1')->sole()->update(['missing_since' => now(), 'gone_at' => now()]);
+        $this->assertSame('@person1', $names('status_label')[0]);
+        $this->assertSame('@person1', $names('-status_label')[2]);
     }
 
     public function test_a_new_report_on_a_kept_post_can_be_closed_with_show(): void
@@ -281,24 +289,26 @@ class AdminTest extends TestCase
         $this->posted($post = $this->instagramPost('1', '@platform @bookclub #'.SocialHashtag::query()->sole()->tag, ['timestamp' => now()->toIso8601String()]));
         $this->actingAs($this->memberOf($club, 'admin'));
         $place = SocialPostPlacement::query()->sole();
-        $listed = fn (): int => count($this->getJson('/social-engagement/posts/data')->assertOk()->json('response_schema.data'));
+        $listed = fn (string $filter = ''): array => array_column($this->getJson('/social-engagement/posts/data'.$filter)->assertOk()->json('response_schema.data'), 'status_label');
 
         $this->instagram([]);
         $this->travel(7)->hours();
         $this->get("/social-engagement/posts/{$place->uid}/summary")->assertOk()->assertSee('@platform @bookclub');
         $this->assertNotNull($place->post->fresh()->missing_since);
-        $this->assertSame(0, $listed());
+        // Listed as deleted, with nothing to show or hide.
+        $this->assertSame([['Deleted'], ['Deleted'], []], [$listed(), $listed('?status=deleted'), $listed('?status=waiting')]);
+        $this->getJson("/social-engagement/posts/data/{$place->uid}")->assertJsonPath('response_schema.data.can_show', '0')->assertJsonPath('response_schema.data.can_hide', '0');
         // Found again a day later, when the list is opened.
         $this->instagram([$post]);
         $this->travel(25)->hours();
-        $this->assertSame(1, $listed());
-        $this->assertSame(SocialPostPlacement::WAITING, $place->fresh()->status);
-        // Gone for a day, twice: deleted.
+        $this->assertSame([['Waiting for you'], [], ['Waiting for you']], [$listed(), $listed('?status=deleted'), $listed('?status=waiting')]);
+        // Not found twice, a day apart: the record stays.
         $this->instagram([]);
         $this->travel(4)->days();
         $this->get("/social-engagement/posts/{$place->uid}/summary")->assertOk();
         $this->travel(25)->hours();
-        $this->assertSame([0, 0], [$listed(), SocialPost::query()->count()]);
+        $this->assertSame(['Deleted'], $listed());
+        $this->assertNotNull($place->post->fresh()->gone_at);
     }
 
     public function test_an_admin_fetches_the_posts_with_a_gap_and_a_limit(): void
@@ -328,14 +338,19 @@ class AdminTest extends TestCase
         $this->travel(2)->minutes();
         $this->get('/social-engagement/gallery')->assertDontSee('You can fetch again');
         $this->postJson($address)->assertOk();
-        // Not found twice within a day: still only hidden.
-        $this->assertSame(2, SocialPost::query()->count());
+        // Not found twice within a day: asked about once more tomorrow.
+        $this->assertNull($posts[1]->fresh()->gone_at);
         $this->travel(31)->minutes();
         $this->postJson($address)->assertStatus(429);
         $this->get('/social-engagement/gallery')->assertSee('0 of 2 fetches left in 24 hours. You can fetch again at');
         $this->travel(24)->hours();
         $this->postJson($address)->assertOk();
-        $this->assertSame('1', SocialPost::query()->sole()->external_id);
+        $this->assertNotNull($posts[1]->fresh()->gone_at);
+        // On Instagram again (it was private): only Fetch now finds it.
+        $this->instagram([$this->instagramPost('1', $text), $this->instagramPost('2', $text)]);
+        $this->travel(31)->minutes();
+        $this->postJson($address)->assertOk();
+        $this->assertSame([null, null], [$posts[1]->fresh()->missing_since, $posts[1]->fresh()->gone_at]);
 
         $this->actingAs($this->memberOf($this->makeOrganisation('Other'), 'admin'))->postJson($address)->assertNotFound();
     }
@@ -343,7 +358,7 @@ class AdminTest extends TestCase
     public function test_the_words_are_in_master_data(): void
     {
         $this->assertDatabaseHas('master_data', ['key' => 'social_post_status']);
-        $this->assertSame('Shown', MasterList::label('social_post_status', 'shown'));
+        $this->assertSame(['Shown', 'Deleted'], [MasterList::label('social_post_status', 'shown'), MasterList::label('social_post_status', 'deleted')]);
         $this->assertCount(5, MasterList::options('social_report_reason'));
     }
 }

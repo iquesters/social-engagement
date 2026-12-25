@@ -309,6 +309,7 @@ class AdminTest extends TestCase
         $this->travel(25)->hours();
         $this->assertSame(['Deleted'], $listed());
         $this->assertNotNull($place->post->fresh()->gone_at);
+        $this->get("/social-engagement/posts/{$place->uid}/summary")->assertOk()->assertSee('Deleted')->assertDontSee('@platform @bookclub');
     }
 
     public function test_an_admin_fetches_the_posts_with_a_gap_and_a_limit(): void
@@ -350,7 +351,7 @@ class AdminTest extends TestCase
         $this->instagram([$this->instagramPost('1', $text), $this->instagramPost('2', $text)]);
         $this->travel(31)->minutes();
         $this->postJson($address)->assertOk();
-        $this->assertSame([null, null], [$posts[1]->fresh()->missing_since, $posts[1]->fresh()->gone_at]);
+        $this->assertSame([null, null, $text], [$posts[1]->fresh()->missing_since, $posts[1]->fresh()->gone_at, $posts[1]->fresh()->caption]);
 
         $this->actingAs($this->memberOf($this->makeOrganisation('Other'), 'admin'))->postJson($address)->assertNotFound();
     }

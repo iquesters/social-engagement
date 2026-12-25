@@ -13,6 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Likes and comments** of each post, a video's cover, the first of several pictures, and when it was last read. 12 posts at a time.
 - **Fetch now** for an organisation's admins reads its posts again; a super-admin sets how often (`fetch_times_per_day` 4, `fetch_gap_minutes` 30).
 - **Report** on every post, for people who are signed in: it is hidden until an admin has looked, and the admin sees who reported it.
-- **Only matching posts are saved**, and no copy of a photo or video: only Instagram's address, made fresh when someone opens the page after 6 hours or, after the first day, 3 days (a super-admin sets both: `check_first_day_hours`, `check_later_days`). A post whose hashtag was taken out then goes here too; one deleted on Instagram leaves the event's page, and admins see it as "Deleted".
+- **Only matching posts are saved**, and no copy of a photo or video: only Instagram's address, made fresh when someone opens the page after 6 hours or, after the first day, 3 days (a super-admin sets both: `check_first_day_hours`, `check_later_days`). A post whose hashtag was taken out then goes here too; one deleted on Instagram leaves the event's page, and admins see it as "Deleted", a day later without its text and picture.
 - API for the website and the app: `/api/social-engagement/v1/public/...`.
 - Settings (Modules > Settings), everything off until a super-admin switches it on.

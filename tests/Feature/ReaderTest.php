@@ -166,15 +166,16 @@ class ReaderTest extends TestCase
         // Both records stay; 3 is not asked about again for a day.
         $this->assertEqualsCanonicalizing(['1', '3'], SocialPost::query()->pluck('external_id')->all());
         $three = fn (): SocialPost => SocialPost::query()->where('external_id', '3')->sole();
-        $this->assertSame([false, true], [$three()->missing_since === null, $three()->gone_at === null]);
+        $this->assertSame([false, true, true], [$three()->missing_since === null, $three()->gone_at === null, $three()->caption !== null]);
         $this->travel(1)->hours();
         $this->assertSame(1, $this->visit()['total']);
         Http::assertSentCount(1);
 
-        // Still not found a day later: kept, and never asked about again by a visit.
+        // Still not found a day later: kept without its text and picture, and never asked about again by a visit.
         $this->travel(24)->hours();
         $this->assertSame(1, $this->visit()['total']);
         $this->assertNotNull($three()->gone_at);
+        $this->assertSame([null, null], [$three()->caption, $three()->media_url]);
         $this->travel(30)->days();
         $this->assertSame(1, $this->visit()['total']);
         $asked = urldecode(urldecode(Http::recorded()->last()[0]->body()));

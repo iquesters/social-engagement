@@ -59,7 +59,7 @@ return new class extends Migration
             $table->timestamp('last_seen_at')->nullable();
             // Since when Instagram no longer finds it: off the public page, "Deleted" for admins.
             $table->timestamp('missing_since')->nullable();
-            // Still not found a day later: only Fetch now asks about it again.
+            // Still not found a day later: its text and picture address are emptied, and only Fetch now asks about it again.
             $table->timestamp('gone_at')->nullable();
         });
 

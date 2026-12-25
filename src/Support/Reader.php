@@ -96,7 +96,7 @@ class Reader
             return false; // Nobody is connected: the posts stay as they are.
         }
         // Instagram finds only posts that name the account: one from under an earlier name is left alone.
-        $posts = $posts->filter(fn (SocialPost $post) => Caption::names($post->caption, $account->username));
+        $posts = $posts->filter(fn (SocialPost $post) => $post->gone_at || Caption::names($post->caption, $account->username));
         if ($posts->isEmpty()) {
             return false;
         }
@@ -109,7 +109,8 @@ class Reader
                 $changed = true;
             } elseif (array_key_exists($post->external_id, $answers) && (! $post->missing_since || self::due($post))) {
                 // Deleted on Instagram, made private, or our name was taken out.
-                $post->update([$post->missing_since ? 'gone_at' : 'missing_since' => now(), 'updated_by' => Author::SYSTEM]);
+                // The second time: what the person wrote and their picture aren't kept either.
+                $post->update(($post->missing_since ? ['gone_at' => now(), 'caption' => null, 'media_url' => null] : ['missing_since' => now()]) + ['updated_by' => Author::SYSTEM]);
                 $changed = true;
             }
         }

@@ -18,7 +18,7 @@ A post someone reported is hidden at once. Only signed-in people can report, and
 
 ## When a post disappears
 - The person took the hashtag out.
-- The person deleted the post or made it private. It leaves the event's page, and *Gallery posts* shows it as **Deleted**.
+- The person deleted the post or made it private. It leaves the event's page, and *Gallery posts* shows it as **Deleted**. When Instagram still doesn't find it a day later, its text and picture are removed there too.
 
 We see this when someone opens the page: on the post's first day after 6 hours, later after 3 days. A super-admin can change both.
 

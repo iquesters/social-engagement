@@ -5,6 +5,7 @@ namespace Iquesters\SocialEngagement\Support;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Iquesters\Event\Models\Event;
 use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Organisation\Support\OrganisationProfile;
@@ -29,7 +30,8 @@ final class PublicGallery
         $hashtags = SocialHashtag::query()->where('subject_type', EventSubject::TYPE)->where('subject_uid', $event->uid);
         $current = (clone $hashtags)->where('status', SocialHashtag::CURRENT)->where('active_until', '>', now())->first();
 
-        return self::page($hashtags, $page, $current && Settings::canRead() ? self::howTo($gallery, $current) : null);
+        // A cancelled event keeps its posts, and asks for no new ones.
+        return self::page($hashtags, $page, $current && $event->status === Event::STATUS_PUBLISHED && Settings::canRead() ? self::howTo($gallery, $current) : null);
     }
 
     /** The posts of all its events that anyone may see. */

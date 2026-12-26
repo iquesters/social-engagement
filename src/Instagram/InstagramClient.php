@@ -122,7 +122,7 @@ class InstagramClient
      * @param  list<string>  $mediaIds  at most 50
      * @return array<string, array<string, mixed>|null> null: Instagram doesn't find it; left out: no answer about it
      *
-     * @throws InstagramFailed no answer about any of them
+     * @throws InstagramFailed no answer about any of them; ConnectionStopped when a permission is gone
      */
     public function mentioned(SocialAccount $account, array $mediaIds): array
     {
@@ -134,6 +134,7 @@ class InstagramClient
 
         $posts = [];
         $problem = null;
+        $refused = true;
         foreach ($mediaIds as $i => $id) {
             $body = json_decode((string) ($answers[$i]['body'] ?? ''), true);
             $code = (int) ($body['error']['code'] ?? 0);
@@ -146,11 +147,12 @@ class InstagramClient
                 $posts[$id] = null;
             } else {
                 $problem = mb_substr((string) ($body['error']['message'] ?? 'Instagram gave no answer about a post.'), 0, 200);
+                $refused = $refused && self::stopped($code);
                 static::logWarning('Instagram gave no answer about a post', ['post' => $id, 'code' => $code, 'error' => $problem]);
             }
         }
         if ($posts === [] && $problem !== null) {
-            throw new InstagramFailed($problem);
+            throw $refused ? new ConnectionStopped($problem) : new InstagramFailed($problem);
         }
 
         return $posts;
@@ -219,8 +221,13 @@ class InstagramClient
         $code = (int) $answer->json('error.code');
         $message = mb_substr((string) ($answer->json('error.message') ?: 'Instagram answered with an error ('.$answer->status().').'), 0, 200);
 
-        // 200 to 299: a permission was taken away.
-        throw in_array($code, self::STOPPED, true) || ($code >= 200 && $code < 300) ? new ConnectionStopped($message) : new InstagramFailed($message);
+        throw self::stopped($code) ? new ConnectionStopped($message) : new InstagramFailed($message);
+    }
+
+    /** Whether the token or a permission is gone. 200 to 299: a permission was taken away. */
+    private static function stopped(int $code): bool
+    {
+        return in_array($code, self::STOPPED, true) || ($code >= 200 && $code < 300);
     }
 
     private function http(): PendingRequest

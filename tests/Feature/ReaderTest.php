@@ -295,6 +295,26 @@ class ReaderTest extends TestCase
         }
     }
 
+    public function test_a_permission_that_is_gone_stops_the_connection_only_when_no_post_gets_an_answer(): void
+    {
+        $tag = $this->club();
+        $post = $this->instagramPost('1', "@platform @bookclub {$tag}");
+        $this->posted($post, $this->instagramPost('2', "@platform @bookclub {$tag}"));
+        $refused = ['code' => 403, 'body' => json_encode(['error' => ['message' => '(#200) Requires instagram_manage_comments permission', 'code' => 200]])];
+        $status = fn (): string => SocialAccount::query()->sole()->status;
+
+        // One post only: the connection works.
+        $this->fakeInstagram(fn ($request) => Http::response(array_map(fn (array $call) => str_contains(urldecode($call['relative_url']), 'media_id(1)')
+            ? ['code' => 200, 'body' => json_encode(['mentioned_media' => $post])] : $refused, json_decode($request->data()['batch'], true))));
+        $this->travel(4)->days();
+        $this->assertSame([2, SocialAccount::CONNECTED], [$this->visit()['total'], $status()]);
+
+        $this->fakeInstagram(fn ($request) => Http::response(array_map(fn () => $refused, json_decode($request->data()['batch'], true))));
+        $this->travel(4)->days();
+        $this->assertSame([2, SocialAccount::BROKEN], [$this->visit()['total'], $status()]);
+        $this->assertSame(0, SocialPost::query()->whereNotNull('missing_since')->count());
+    }
+
     public function test_when_the_account_itself_can_not_be_read_no_post_is_hidden_or_deleted(): void
     {
         $tag = $this->club();

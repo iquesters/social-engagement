@@ -50,6 +50,12 @@ class PublicGalleryTest extends TestCase
         $this->assertStringNotContainsString('token', (string) json_encode($data));
     }
 
+    public function test_a_cancelled_event_keeps_its_posts_and_asks_for_no_new_ones(): void
+    {
+        $this->event->update(['status' => Event::STATUS_CANCELLED]);
+        $this->assertSame([2, null], [$this->shown()['total'], $this->shown()['how_to']]);
+    }
+
     public function test_a_video_shows_its_cover_and_several_pictures_the_first(): void
     {
         $text = "@platform @bookclub #{$this->tag}";

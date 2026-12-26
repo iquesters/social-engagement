@@ -6,7 +6,7 @@
    Take the tick away to switch it off: the event pages show no gallery and new posts aren't saved. Those already saved are kept, and show again when you switch it on.
 3. **Event hashtags** lists the hashtag of each coming event. It is made when the event is published and can't be changed.
 
-Tell people: *write the platform's Instagram name, yours (if you gave it) and the hashtag in the caption*, from a public account. The event's page shows the exact words.
+Tell people: *write the platform's Instagram name, yours (if you gave it) and the hashtag in the caption*, from a public account. The event's page shows the exact words. A cancelled event keeps its photos, and its page no longer asks for new ones.
 
 ## Likes, comments and Fetch now
 Each photo shows its likes and comments. They are not live: the gallery says when it was updated. **Fetch now** (on *Photo gallery*) brings the newest numbers and takes out deleted posts. You can use it a few times a day, with a gap between; a super-admin sets how often. The page says how many are left and when you can fetch again; until then the button is off. It only reads the posts already in your gallery: new ones come by themselves.

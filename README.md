@@ -1,0 +1,29 @@
+# iquesters/social-engagement
+
+Instagram galleries for organisations and their events: people post with the event's hashtag, and their posts show on the event's page.
+
+## How a post gets into a gallery
+
+It needs in the caption:
+
+1. the **platform's Instagram name**;
+2. the **event's hashtag**;
+3. the **organiser's Instagram name**, when the organiser gave one.
+
+Meta tells the app about each post that names the platform's account (a webhook); nothing asks Instagram on a timer.
+
+## Install
+
+```bash
+composer require iquesters/social-engagement
+php artisan migrate
+php artisan social-engagement:seed
+```
+
+A queue worker must run (it reads the posts), and the scheduler (`social-engagement:prune`, once a day). Meta needs a public HTTPS address: see [Setting up the Meta app](docs/developer/meta-app.md). Works with `iquesters/event`; with `iquesters/notifications` the admins also get emails.
+
+## Docs
+
+- [Using the gallery](docs/user/instagram-gallery.md)
+- [Setting up the Meta app](docs/developer/meta-app.md)
+- [How it works, and the API](docs/developer/how-it-works.md)

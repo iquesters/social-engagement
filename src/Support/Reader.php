@@ -36,9 +36,6 @@ class Reader
     /** Between two tries, when Instagram doesn't answer. */
     private const TRY_AGAIN_MINUTES = 10;
 
-    /** A post Instagram no longer finds is off the page at once, and asked about once more after this long. */
-    private const MISSING_AGAIN_HOURS = 24;
-
     public function __construct(private readonly InstagramClient $instagram) {}
 
     /**
@@ -122,11 +119,12 @@ class Reader
 
     private static function due(SocialPost $post): bool
     {
+        $conf = Settings::conf();
         if ($post->missing_since) {
-            return ! $post->gone_at && $post->missing_since->lt(now()->subHours(self::MISSING_AGAIN_HOURS));
+            // Off the page since then; asked about once more.
+            return ! $post->gone_at && $post->missing_since->lt(now()->subHours((int) $conf->check_missing_hours));
         }
         $firstDay = ($post->posted_at ?? $post->created_at)?->gt(now()->subDay());
-        $conf = Settings::conf();
 
         return ! $post->last_seen_at || $post->last_seen_at->lt($firstDay ? now()->subHours((int) $conf->check_first_day_hours) : now()->subDays((int) $conf->check_later_days));
     }

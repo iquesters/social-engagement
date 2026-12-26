@@ -2,6 +2,7 @@
 
 namespace Iquesters\SocialEngagement\Support;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 use Iquesters\Event\Models\Event;
@@ -25,6 +26,11 @@ final class Hashtags
         foreach (SocialGallery::query()->where('active', true)->pluck('organisation_id') as $organisationId) {
             self::refreshFor((int) $organisationId);
         }
+        // An event of long ago too: its end can be earlier now (hashtag_days_after_event was lowered).
+        $inUse = SocialHashtag::query()->whereNotNull('tag_in_use')->where('subject_type', EventSubject::TYPE)->pluck('subject_uid')->unique();
+        foreach (EventSubject::ofUids($inUse->all()) as $event) {
+            self::follow($event);
+        }
         // Also of organisations that switched the gallery off, and of cancelled or deleted events.
         SocialHashtag::query()->whereNotNull('tag_in_use')->where('active_until', '<', now())
             ->update(['status' => SocialHashtag::ENDED, 'tag_in_use' => null, 'updated_by' => Author::SYSTEM]);
@@ -37,18 +43,30 @@ final class Hashtags
         }
     }
 
-    /** The event's hashtag: the one it has, else a new one. Its end follows the event's. */
-    public static function ensure(Event $event): SocialHashtag
+    /**
+     * The end of the event's hashtags in use follows the event's, also when that is in the past now.
+     *
+     * @return Collection<int, SocialHashtag> all its hashtags
+     */
+    public static function follow(Event $event): Collection
     {
-        $until = EventSubject::activeUntil($event);
         $rows = SocialHashtag::query()->where('subject_type', EventSubject::TYPE)->where('subject_uid', $event->uid)->get();
-        $inUse = $rows->whereNotNull('tag_in_use');
-        foreach ($inUse as $row) {
+        foreach ($rows->whereNotNull('tag_in_use') as $row) {
+            $until = EventSubject::activeUntil($event);
             if (! $row->active_until?->equalTo($until)) {
                 $row->update(['active_until' => $until, 'updated_by' => Author::SYSTEM]);
             }
         }
-        if ($current = $inUse->firstWhere('status', SocialHashtag::CURRENT)) {
+
+        return $rows;
+    }
+
+    /** The event's hashtag: the one it has, else a new one. */
+    public static function ensure(Event $event): SocialHashtag
+    {
+        $until = EventSubject::activeUntil($event);
+        $rows = self::follow($event);
+        if ($current = $rows->whereNotNull('tag_in_use')->firstWhere('status', SocialHashtag::CURRENT)) {
             return $current;
         }
 

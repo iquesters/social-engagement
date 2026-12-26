@@ -63,6 +63,8 @@ class SocialEngagementServiceProvider extends BaseServiceProvider
                 try {
                     if ($event->status === Event::STATUS_PUBLISHED && SocialGallery::for((int) $event->organisation_id)?->active && EventSubject::activeUntil($event)->isFuture()) {
                         Hashtags::ensure($event);
+                    } else {
+                        Hashtags::follow($event);
                     }
                 } catch (\Throwable $e) {
                     // Never in the way of saving an event.

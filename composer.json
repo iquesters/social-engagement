@@ -36,6 +36,9 @@
     "iquesters/event": "A gallery and a hashtag for each event",
     "iquesters/notifications": "Emails the organisation's admins when a post is reported or the Instagram connection stops"
   },
+  "conflict": {
+    "iquesters/event": "<1.11"
+  },
   "repositories": [
     {
       "type": "path",

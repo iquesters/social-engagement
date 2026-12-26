@@ -295,12 +295,28 @@ class ReaderTest extends TestCase
         }
     }
 
+    public function test_only_deleted_posts_are_asked_about_and_the_connection_stays(): void
+    {
+        $tag = $this->club();
+        $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}"), $this->instagramPost('2', "@platform @bookclub {$tag}"));
+        $answers = ['1' => ['message' => '(#10) This is not a valid organic media.', 'code' => 10], '2' => ['message' => '(#100) Param media_id is not a valid instagram media ID', 'code' => 100]];
+        $this->fakeInstagram(fn ($request) => Http::response(array_map(function (array $call) use ($answers) {
+            preg_match('/media_id\((\d+)\)/', urldecode($call['relative_url']), $id);
+
+            return ['code' => 400, 'body' => json_encode(['error' => $answers[$id[1]]])];
+        }, json_decode($request->data()['batch'], true))));
+        $this->travel(4)->days();
+        $this->assertSame([0, 2], [$this->visit()['total'], SocialPost::query()->whereNotNull('missing_since')->count()]);
+        $account = SocialAccount::query()->sole();
+        $this->assertSame([SocialAccount::CONNECTED, null], [$account->status, $account->last_error]);
+    }
+
     public function test_a_permission_that_is_gone_stops_the_connection_only_when_no_post_gets_an_answer(): void
     {
         $tag = $this->club();
         $post = $this->instagramPost('1', "@platform @bookclub {$tag}");
         $this->posted($post, $this->instagramPost('2', "@platform @bookclub {$tag}"));
-        $refused = ['code' => 403, 'body' => json_encode(['error' => ['message' => '(#200) Requires instagram_manage_comments permission', 'code' => 200]])];
+        $refused = ['code' => 403, 'body' => json_encode(['error' => ['message' => '(#10) Application does not have permission for this action', 'code' => 10]])];
         $status = fn (): string => SocialAccount::query()->sole()->status;
 
         // One post only: the connection works.

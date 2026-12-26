@@ -14,7 +14,7 @@ Permissions asked: `pages_show_list`, `pages_read_engagement`, `pages_manage_met
 - `http://localhost` works as the return address without entering it.
 - Facebook can leave a chosen Page out of `me/accounts` (seen with one owned by a business), so the chosen Pages are also asked one by one.
 - A **personal** account's post that names us only in its caption can be read, with its link and picture.
+- About a post that was deleted, or whose account was made private, Instagram answers code 10, "This is not a valid organic media." (26 Dec 2026).
 
 ## Still to check with a real account
-- What Instagram answers about a post that was deleted or made private (taken here as error 100).
 - That Meta agrees with showing the posts: its policy limits only displaying people's content.

@@ -169,7 +169,7 @@ abstract class TestCase extends Orchestra
         Http::fake($answers);
     }
 
-    /** The posts Instagram has from now on, or an error code for every call. One left out isn't found. */
+    /** The posts Instagram has from now on, or an error code for every call. One left out was deleted: Instagram's own answer. */
     protected function instagram(array|int $posts): void
     {
         $posts = is_int($posts) ? $posts : array_column($posts, null, 'id');
@@ -182,7 +182,7 @@ abstract class TestCase extends Orchestra
                 preg_match('/mentioned_media\.media_id\((\d+)\)/', urldecode($call['relative_url']), $id);
                 $post = $posts[$id[1]] ?? null;
 
-                return ['code' => $post ? 200 : 400, 'body' => json_encode($post ? ['mentioned_media' => $post] : ['error' => ['message' => '(#100) Param media_id is not a valid instagram media ID', 'code' => 100]])];
+                return ['code' => $post ? 200 : 400, 'body' => json_encode($post ? ['mentioned_media' => $post] : ['error' => ['message' => '(#10) This is not a valid organic media.', 'code' => 10]])];
             }, json_decode($request->data()['batch'], true)));
         });
     }

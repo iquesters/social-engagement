@@ -44,6 +44,25 @@ class HashtagTest extends TestCase
         $this->assertSame(0, SocialHashtag::query()->count());
     }
 
+    public function test_a_hashtag_ends_when_its_end_is_in_the_past_now(): void
+    {
+        $this->settings(['hashtag_days_after_event' => 365]);
+        $this->gallery($club = $this->makeOrganisation());
+        $first = $this->of($this->makeEvent($club));
+        $this->travel(60)->days();
+        $second = $this->of($event = $this->makeEvent($club, ['title' => 'Winter Meet']));
+        // Fewer days: the first event was too long ago.
+        $this->settings(['hashtag_days_after_event' => 30]);
+        Hashtags::refresh();
+        $this->assertSame([SocialHashtag::ENDED, null], [$first->fresh()->status, $first->fresh()->tag_in_use]);
+        $this->assertSame(SocialHashtag::CURRENT, $second->fresh()->status);
+        // Its date is corrected to one of long ago: no new posts at once.
+        $event->update(['starts_at' => now()->subDays(50)]);
+        $this->assertTrue($second->fresh()->active_until->isPast());
+        Hashtags::refresh();
+        $this->assertSame(SocialHashtag::ENDED, $second->fresh()->status);
+    }
+
     public function test_an_event_whose_hashtag_was_taken_after_it_ended_gets_another(): void
     {
         $this->travelTo('2027-02-01 10:00:00');

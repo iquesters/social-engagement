@@ -35,11 +35,12 @@ class InstagramClient
     private const SIGNED_OUT = [102, 190];
 
     /**
-     * About one post: deleted, private, or it doesn't name the account ("Param media_id is not a
-     * valid instagram media ID"). The same code also comes when the account itself can't be read,
-     * or for a wrong field: that says nothing about the post.
+     * What Instagram answers about a post it doesn't find, code => words of its message: "This is
+     * not a valid organic media" (deleted or made private) and "Param media_id is not a valid
+     * instagram media ID" (it never was one). The same codes also come when a permission is gone or
+     * the account itself can't be read: that says nothing about the post.
      */
-    private const NOT_FOUND = 100;
+    private const NOT_FOUND = [10 => 'organic media', 100 => 'media_id'];
 
     /** Whether the Meta app is set up (Modules > Settings). */
     public function ready(): bool
@@ -143,7 +144,7 @@ class InstagramClient
             }
             if (is_array($body['mentioned_media'] ?? null)) {
                 $posts[$id] = ['id' => $id] + $body['mentioned_media'];
-            } elseif ($code === self::NOT_FOUND && str_contains((string) ($body['error']['message'] ?? ''), 'media_id')) {
+            } elseif (isset(self::NOT_FOUND[$code]) && str_contains((string) ($body['error']['message'] ?? ''), self::NOT_FOUND[$code])) {
                 $posts[$id] = null;
             } else {
                 $problem = mb_substr((string) ($body['error']['message'] ?? 'Instagram gave no answer about a post.'), 0, 200);

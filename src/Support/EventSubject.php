@@ -40,6 +40,15 @@ final class EventSubject
             ->get()->filter(fn (Event $event) => self::activeUntil($event)->isFuture())->values();
     }
 
+    /**
+     * @param  list<string>  $uids
+     * @return Collection<int, Event> those that still exist
+     */
+    public static function ofUids(array $uids): Collection
+    {
+        return self::available() ? Event::query()->whereIn('uid', $uids)->get() : collect();
+    }
+
     /** When the event's hashtag stops working. */
     public static function activeUntil(Event $event): CarbonInterface
     {

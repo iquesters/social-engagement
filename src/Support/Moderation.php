@@ -25,16 +25,18 @@ final class Moderation
     {
         DB::transaction(function () use ($placement, $status, $reports, $action) {
             $places = $placement->sameGallery()->lockForUpdate()->get();
-            $open = SocialPostReport::query()->whereIn('placement_id', $places->pluck('id'))->where('status', SocialPostReport::OPEN)->get();
+            $reported = SocialPostReport::query()->whereIn('placement_id', $places->pluck('id'))->get();
+            $open = $reported->where('status', SocialPostReport::OPEN);
             foreach ($open as $report) {
                 $report->update(['status' => $reports, 'handled_at' => now()]);
             }
-            $handled = $open->count();
+            // Shown although it was reported, also when hiding it closed the report before.
+            $checked = $status === SocialPostPlacement::SHOWN && $reported->isNotEmpty() ? ['checked_at' => now()] : [];
             foreach ($places as $place) {
-                $place->update(['status' => $status] + ($handled && $status === SocialPostPlacement::SHOWN ? ['checked_at' => now()] : []));
+                $place->update(['status' => $status] + $checked);
             }
             $placement->refresh();
-            ActivityLog::record('social-engagement.'.$action, $placement, ['reports' => $handled]);
+            ActivityLog::record('social-engagement.'.$action, $placement, ['reports' => $open->count()]);
         });
     }
 

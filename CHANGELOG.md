@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (26 Dec): Show after Hide
+- **A reported post that was hidden and then shown again** stays shown when someone reports it again: the admins are only told, as after *Show* alone. Before, the next report hid it again.
+
 ### Added (23 Dec): photo galleries from Instagram
 - **A gallery for each event.** People write the platform's Instagram name, the event's hashtag and, when the organiser gave one, their Instagram name in the caption; Meta tells us at once (a webhook, nothing asks on a timer) and the post shows on the event's page. An organisation's gallery has the posts of all its public events.
 - **A hashtag for each event**, made from its title and year, never shared by two events at once. It can't be changed.

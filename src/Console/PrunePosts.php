@@ -34,7 +34,7 @@ class PrunePosts extends Command
             return self::SUCCESS;
         }
         $old = SocialPost::query()->whereRaw('coalesce(posted_at, created_at) < ?', [now()->subDays($days)])
-            ->whereDoesntHave('placements.hashtag', fn (Builder $q) => $q->whereNotNull('tag_in_use'));
+            ->whereDoesntHave('placements.hashtag', fn (Builder $q) => $q->whereNotNull('tag_in_use')->where('active_until', '>', now()));
         if ($this->option('dry-run')) {
             $this->info("Would delete {$old->count()} post(s) older than {$days} days.");
 

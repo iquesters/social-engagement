@@ -96,7 +96,9 @@ class Reader
             return false; // Nobody is connected: the posts stay as they are.
         }
         // Instagram finds only posts that name the account: one from under an earlier name is left alone.
-        $posts = $posts->filter(fn (SocialPost $post) => $post->gone_at || Caption::names($post->caption, $account->username));
+        // By the name in the settings, as in belongs(): the saved one is of when it was connected.
+        $handle = Settings::platformHandle();
+        $posts = $posts->filter(fn (SocialPost $post) => $post->gone_at || Caption::names($post->caption, $handle));
         if ($posts->isEmpty()) {
             return false;
         }

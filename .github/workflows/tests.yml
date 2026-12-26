@@ -51,7 +51,7 @@ jobs:
           coverage: none
 
       # Sibling iquesters modules from the same branch (falls back to main),
-      # linked as path repositories until their releases are on Packagist.
+      # linked by the path repositories in composer.json until their releases are on Packagist.
       - name: Link sibling modules
         if: ${{ 'foundation user-interface organisation commerce event' != '' }}
         env:
@@ -61,8 +61,6 @@ jobs:
           for dep in foundation user-interface organisation commerce event; do
             url="https://x-access-token:${GH_TOKEN}@github.com/iquesters/${dep}.git"
             git clone --depth 1 --branch "$BRANCH" "$url" "$dep" || git clone --depth 1 "$url" "$dep"
-            (cd social-engagement && composer config "repositories.$dep" \
-              "{\"type\":\"path\",\"url\":\"../$dep\",\"options\":{\"symlink\":false,\"versions\":{\"iquesters/$dep\":\"2.99.0\"}}}")
           done
 
       - name: Install dependencies

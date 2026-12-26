@@ -236,11 +236,20 @@ class ReaderTest extends TestCase
     {
         $tag = $this->club();
         $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}"));
-        SocialAccount::query()->sole()->update(['external_id' => '901', 'username' => 'newname']);
+        // Renamed on Instagram, and in the settings: nobody connects it again.
+        $this->settings(['platform_handle' => '@newname']);
         $this->instagram([]);
         $this->travel(4)->days();
         $this->assertSame(1, $this->visit()['total']);
         Http::assertNothingSent();
+
+        // One under the new name is asked about, and leaves when it is deleted.
+        $this->posted($this->instagramPost('2', "@newname @bookclub {$tag}"));
+        $this->assertSame(2, $this->visit()['total']);
+        $this->instagram([]);
+        $this->travel(4)->days();
+        $this->assertSame(1, $this->visit()['total']);
+        $this->assertNotNull(SocialPost::query()->where('external_id', '2')->sole()->missing_since);
     }
 
     public function test_when_instagram_does_not_answer_nothing_is_deleted_and_it_is_tried_again(): void
@@ -473,7 +482,10 @@ class ReaderTest extends TestCase
         // Its hashtag still works.
         $this->artisan('social-engagement:prune')->assertSuccessful();
         $this->assertSame(1, SocialPost::query()->count());
+        // Also while the galleries are off.
+        $this->settings(['enabled' => false]);
         $this->travel(40)->days();
+        $this->artisan('social-engagement:prune', ['--dry-run' => true])->expectsOutputToContain('Would delete 1 post(s)')->assertSuccessful();
         $this->artisan('social-engagement:prune')->assertSuccessful();
         $this->assertSame(0, SocialPost::query()->count());
     }

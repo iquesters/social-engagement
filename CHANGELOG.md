@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (28 Dec): the message through a hook
+- **A reported post fires foundation's hook `social-engagement.post.reported`, and the email to the admins is declared with `Messages`**, instead of calling `iquesters/notifications` itself. They get the same email as before, marked *Recommended* in *Notification settings*.
+- Needs foundation 2.9; with `iquesters/notifications`, 1.5.
+
 ### Fixed (26 Dec): Show after Hide
 - **A reported post that was hidden and then shown again** stays shown when someone reports it again: the admins are only told, as after *Show* alone. Before, the next report hid it again.
 

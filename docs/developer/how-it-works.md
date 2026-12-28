@@ -9,6 +9,7 @@
 | `Support\Reader` | Reads a post, matches, saves; checks older posts again; notes what is gone |
 | `Support\Moderation` | Show, hide, report |
 | `Support\PublicGallery` | What visitors get |
+| `Support\SocialNotifications` | The email to the admins about a reported post, sent on the hook `social-engagement.post.reported` by `iquesters/notifications` |
 
 ## From Instagram to the page
 1. Someone names the platform's account in a post. Meta calls `POST /social-engagement/webhook`, signed with the app's secret.

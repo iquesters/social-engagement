@@ -4,6 +4,7 @@ namespace Iquesters\SocialEngagement\Support;
 
 use Illuminate\Support\Facades\DB;
 use Iquesters\Foundation\Activity\ActivityLog;
+use Iquesters\Foundation\Support\Hook;
 use Iquesters\SocialEngagement\Models\SocialPost;
 use Iquesters\SocialEngagement\Models\SocialPostPlacement;
 use Iquesters\SocialEngagement\Models\SocialPostReport;
@@ -62,6 +63,6 @@ final class Moderation
 
             return $told;
         });
-        array_map(SocialNotifications::postReported(...), $told);
+        array_map(fn (SocialPostPlacement $placement) => Hook::fire('social-engagement.post.reported', $placement), $told);
     }
 }

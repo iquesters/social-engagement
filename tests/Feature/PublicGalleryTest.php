@@ -134,6 +134,28 @@ class PublicGalleryTest extends TestCase
         $this->assertSame(['kept', 'open'], SocialPostReport::query()->orderBy('id')->pluck('status')->all());
     }
 
+    public function test_a_post_hidden_after_a_report_and_shown_again_is_not_hidden_by_the_next_report(): void
+    {
+        $uids = array_column($this->shown()['posts'], 'uid');
+        $this->actingAs($this->makeUser());
+        $report = fn (string $uid) => $this->postJson("/api/social-engagement/v1/public/posts/{$uid}/report", ['reason' => 'other'])->assertOk();
+        $report($uids[0]);
+        $placement = SocialPostPlacement::query()->where('status', SocialPostPlacement::REPORTED)->sole();
+        Moderation::hide($placement);
+        $this->assertSame(1, $this->shown()['total']);
+        Moderation::show($placement);
+        $report($uids[0]);
+        $this->assertSame(2, $this->shown()['total']);
+        $this->assertSame(['removed', 'open'], SocialPostReport::query()->orderBy('id')->pluck('status')->all());
+
+        // Never reported before: hidden and shown again, its first report hides it.
+        $other = SocialPostPlacement::query()->whereKeyNot($placement->id)->sole();
+        Moderation::hide($other);
+        Moderation::show($other);
+        $report($uids[1]);
+        $this->assertSame(1, $this->shown()['total']);
+    }
+
     public function test_a_post_one_organisation_kept_is_still_hidden_by_a_report_for_another_and_after_a_change(): void
     {
         $other = $this->makeOrganisation('Other Club');

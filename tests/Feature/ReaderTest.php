@@ -5,6 +5,7 @@ namespace Iquesters\SocialEngagement\Tests\Feature;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Iquesters\Event\Models\Event;
 use Iquesters\Organisation\Models\Organisation;
@@ -56,8 +57,11 @@ class ReaderTest extends TestCase
         $this->settings();
         $this->account();
         Queue::fake();
+        Log::spy();
         $this->meta(['media_id' => '1'], signature: 'sha256=wrong')->assertForbidden();
         $this->meta(['media_id' => '1'], signature: '')->assertForbidden();
+        // A wrong app secret in the settings looks the same: the log says why no posts come.
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $line) => str_contains($line, 'wrong signature was refused'))->twice();
         $this->meta(['media_id' => '1', 'comment_id' => '5'])->assertOk(); // Only in a comment.
         $this->meta(['media_id' => '1'], field: 'comments')->assertOk();
         $this->meta(['media_id' => '1'], account: '999')->assertOk(); // Nobody connected it.
@@ -204,6 +208,25 @@ class ReaderTest extends TestCase
         $this->travel(2)->hours();
         $this->visit();
         Http::assertSentCount(2);
+    }
+
+    public function test_a_super_admin_sets_after_how_long_a_missing_post_is_emptied(): void
+    {
+        $tag = $this->club();
+        $this->posted($this->instagramPost('1', "@platform @bookclub {$tag}", ['timestamp' => now()->toIso8601String()]));
+        $this->settings(['check_missing_hours' => 2]);
+        $this->instagram([]);
+        $this->travel(7)->hours();
+        $this->visit();
+        $post = SocialPost::query()->sole();
+        $this->assertNotNull($post->missing_since);
+        $this->travel(119)->minutes();
+        $this->visit();
+        $this->assertNotNull($post->fresh()->caption);
+        $this->travel(2)->minutes();
+        $this->visit();
+        $this->assertSame([null, null], [$post->fresh()->caption, $post->fresh()->media_url]);
+        $this->assertNotNull($post->fresh()->gone_at);
     }
 
     public function test_a_hidden_post_that_is_found_again_shows_again(): void

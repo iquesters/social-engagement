@@ -5,11 +5,14 @@ namespace Iquesters\SocialEngagement\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\SocialEngagement\Support\Webhook;
 
 /** Where Meta sends its messages (/social-engagement/webhook). No sign-in or CSRF: each one is signed with the Meta app's secret. */
 class WebhookController extends Controller
 {
+    use Loggable;
+
     /** Meta checks the address when it is entered. PHP turns the dots of hub.mode into underscores. */
     public function verify(Request $request): Response
     {
@@ -23,7 +26,10 @@ class WebhookController extends Controller
     /** An error here answers 500, so Meta sends the message again. */
     public function receive(Request $request): Response
     {
-        abort_unless(Webhook::signed((string) $request->getContent(), (string) $request->header('X-Hub-Signature-256')), 403);
+        if (! Webhook::signed((string) $request->getContent(), (string) $request->header('X-Hub-Signature-256'))) {
+            static::logWarning('A message with a wrong signature was refused: not from Meta, or the app secret in the settings is not the Meta app\'s');
+            abort(403);
+        }
         Webhook::receive((string) $request->getContent());
 
         return response('OK', 200, ['Content-Type' => 'text/plain']);

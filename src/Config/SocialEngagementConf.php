@@ -37,6 +37,9 @@ class SocialEngagementConf extends BaseConf
     /** Days after which it is read again later. Instagram's address of a picture works for about 4 days. */
     protected int $check_later_days;
 
+    /** Hours after which a post Instagram no longer finds is asked about once more. Still not found: its text and picture address are emptied. */
+    protected int $check_missing_hours;
+
     /** How many times an organisation's admins can press "Fetch now" in 24 hours. */
     protected int $fetch_times_per_day;
 
@@ -54,6 +57,7 @@ class SocialEngagementConf extends BaseConf
         $default_values->post_keep_days = 365;
         $default_values->check_first_day_hours = 6;
         $default_values->check_later_days = 3;
+        $default_values->check_missing_hours = 24;
         $default_values->fetch_times_per_day = 4;
         $default_values->fetch_gap_minutes = 30;
     }
@@ -70,6 +74,7 @@ class SocialEngagementConf extends BaseConf
             'post_keep_days' => 'integer|min:0|max:36500',
             'check_first_day_hours' => 'integer|between:1,24',
             'check_later_days' => 'integer|between:1,365',
+            'check_missing_hours' => 'integer|between:1,720',
             'fetch_times_per_day' => 'integer|between:1,100',
             'fetch_gap_minutes' => 'integer|between:1,1440',
         ];

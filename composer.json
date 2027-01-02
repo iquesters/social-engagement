@@ -26,7 +26,7 @@
   },
   "require-dev": {
     "iquesters/commerce": "^2.4",
-    "iquesters/event": "^1.11",
+    "iquesters/event": "^1.20",
     "orchestra/testbench": "^10.0|^11.0",
     "laravel/sanctum": "^4.0",
     "laravel/pint": "^1.18",
@@ -37,7 +37,7 @@
     "iquesters/notifications": "Emails the organisation's admins when a post is reported or the Instagram connection stops"
   },
   "conflict": {
-    "iquesters/event": "<1.11",
+    "iquesters/event": "<1.20",
     "iquesters/notifications": "<1.5"
   },
   "repositories": [

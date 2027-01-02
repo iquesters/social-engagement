@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2 Jan): a photo screen for the hall
+- **An event's gallery photos on the TV or projector in the hall**, at `/screen/{key}/photos`. No sign-in: the key is the one of the event's own screen (event module, *Screens*), so a new address there changes this one too. Organisers open it in *Manage events* > the event > *Feedback* > *Photo screen*.
+- **The newest 40 photos float up**, each in its own shape, with the Instagram name, the likes and the comments (the numbers of the last read, as on the event's page); a video shows its cover. Five columns, three on a screen that stands upright.
+- **The page asks for changes every 15 seconds.** A new photo is big in the middle for 5 seconds with party poppers, then it joins the others. One that was hidden leaves.
+- **At the top** the event's picture, name, date and organiser, and how to post ("Post on Instagram with @... #... and your photo shows here."); a cancelled event no longer asks for photos. Light or dark, as chosen for the event's screen.
+- **Nothing there (404)** for a draft, for an event without *Screens*, and when the organisation shows no gallery.
+- Needs event 1.20. No new table, column or setting.
+
 ### Changed (28 Dec): the message through a hook
 - **A reported post fires foundation's hook `social-engagement.post.reported`, and the email to the admins is declared with `Messages`**, instead of calling `iquesters/notifications` itself. They get the same email as before, marked *Recommended* in *Notification settings*.
 - Needs foundation 2.9; with `iquesters/notifications`, 1.5.

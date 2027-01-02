@@ -4,6 +4,7 @@ namespace Iquesters\SocialEngagement;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Iquesters\Event\Models\Event;
+use Iquesters\Event\Support\EventMenus;
 use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\System\Providers\BaseServiceProvider;
@@ -17,6 +18,7 @@ use Iquesters\SocialEngagement\Models\SocialPostReport;
 use Iquesters\SocialEngagement\Support\AccountData;
 use Iquesters\SocialEngagement\Support\EventSubject;
 use Iquesters\SocialEngagement\Support\Hashtags;
+use Iquesters\SocialEngagement\Support\PublicGallery;
 use Iquesters\SocialEngagement\Support\SocialNotifications;
 
 class SocialEngagementServiceProvider extends BaseServiceProvider
@@ -59,6 +61,8 @@ class SocialEngagementServiceProvider extends BaseServiceProvider
 
         // A published event has its hashtag at once; social-engagement:prune makes any that is missing.
         if (EventSubject::available()) {
+            EventMenus::add('Feedback', 'photo-screen', fn (Event $event) => PublicGallery::isOn($event) && ($url = EventSubject::screenUrl($event))
+                ? ['label' => 'Photo screen', 'url' => $url, 'icon' => 'images'] : null);
             Event::saved(function (Event $event) {
                 try {
                     if ($event->status === Event::STATUS_PUBLISHED && SocialGallery::for((int) $event->organisation_id)?->active && EventSubject::activeUntil($event)->isFuture()) {

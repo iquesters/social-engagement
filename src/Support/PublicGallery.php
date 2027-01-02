@@ -4,6 +4,7 @@ namespace Iquesters\SocialEngagement\Support;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Iquesters\Event\Models\Event;
 use Iquesters\Foundation\Support\MasterList;
@@ -20,6 +21,9 @@ final class PublicGallery
 {
     public const PER_PAGE = 12;
 
+    /** The newest photos, on the screen in the hall: everyone sees theirs again soon. */
+    public const ON_SCREEN = 40;
+
     public static function ofEvent(?Authenticatable $viewer, string $uid, int $page = 1): ?array
     {
         $event = Settings::on() ? EventSubject::visible($viewer, $uid) : null;
@@ -27,11 +31,36 @@ final class PublicGallery
         if (! $gallery) {
             return null;
         }
-        $hashtags = SocialHashtag::query()->where('subject_type', EventSubject::TYPE)->where('subject_uid', $event->uid);
-        $current = (clone $hashtags)->where('status', SocialHashtag::CURRENT)->where('active_until', '>', now())->first();
 
-        // A cancelled event keeps its posts, and asks for no new ones.
-        return self::page($hashtags, $page, $current && $event->status === Event::STATUS_PUBLISHED && Settings::canRead() ? self::howTo($gallery, $current) : null);
+        return self::page(self::hashtags($event), $page, self::howTo($gallery, $event));
+    }
+
+    /** Whether the event's organisation shows a gallery. */
+    public static function isOn(Event $event): bool
+    {
+        return Settings::on() && self::settings((int) $event->organisation_id) !== null;
+    }
+
+    /**
+     * The event's newest photos for its screen in the hall. Who has the screen's address sees them, also
+     * of a members-only event.
+     *
+     * @return array{how_to: ?string, photos: list<array<string, mixed>>}
+     */
+    public static function ofScreen(Event $event): array
+    {
+        $load = fn () => self::shown(self::hashtags($event))->whereNull('missing_since')->whereNotNull('media_url')
+            ->orderByDesc('posted_at')->orderByDesc('id')->limit(self::ON_SCREEN)->get();
+        $posts = $load();
+        if (app(Reader::class)->check($posts)) {
+            $posts = $load();
+        }
+        $gallery = self::settings((int) $event->organisation_id);
+
+        return [
+            'how_to' => $gallery ? self::howTo($gallery, $event)['text'] ?? null : null,
+            'photos' => $posts->map(fn (SocialPost $post) => Arr::only(self::card($post), ['uid', 'media_url', 'type', 'username', 'likes', 'comments']))->all(),
+        ];
     }
 
     /** The posts of all its events that anyone may see. */
@@ -58,11 +87,26 @@ final class PublicGallery
         return $gallery?->active ? $gallery : null;
     }
 
+    /** @return Builder<SocialHashtag> the event's hashtags, also earlier ones */
+    private static function hashtags(Event $event): Builder
+    {
+        return SocialHashtag::query()->where('subject_type', EventSubject::TYPE)->where('subject_uid', $event->uid);
+    }
+
+    /**
+     * @param  Builder<SocialHashtag>  $hashtags
+     * @return Builder<SocialPost>
+     */
+    private static function shown(Builder $hashtags): Builder
+    {
+        return SocialPost::query()
+            ->whereHas('placements', fn (Builder $q) => $q->where('status', SocialPostPlacement::SHOWN)->whereIn('hashtag_id', $hashtags->select('id')));
+    }
+
     /** @param  Builder<SocialHashtag>  $hashtags */
     private static function page(Builder $hashtags, int $page, ?array $howTo): ?array
     {
-        $shown = fn () => SocialPost::query()
-            ->whereHas('placements', fn (Builder $q) => $q->where('status', SocialPostPlacement::SHOWN)->whereIn('hashtag_id', $hashtags->select('id')));
+        $shown = fn () => self::shown($hashtags);
         $load = fn () => $shown()->whereNull('missing_since')
             ->orderByDesc('posted_at')->orderByDesc('id')->paginate(self::PER_PAGE, ['*'], 'page', $page);
         $posts = $load();
@@ -103,8 +147,13 @@ final class PublicGallery
         ];
     }
 
-    private static function howTo(SocialGallery $gallery, SocialHashtag $hashtag): array
+    /** Null: no new posts. A cancelled event keeps its posts, and asks for no new ones. */
+    private static function howTo(SocialGallery $gallery, Event $event): ?array
     {
+        $hashtag = self::hashtags($event)->where('status', SocialHashtag::CURRENT)->where('active_until', '>', now())->first();
+        if (! $hashtag || $event->status !== Event::STATUS_PUBLISHED || ! Settings::canRead()) {
+            return null;
+        }
         $platform = Settings::platformHandle();
 
         return [

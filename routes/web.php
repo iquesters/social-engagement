@@ -4,12 +4,20 @@ use Illuminate\Support\Facades\Route;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\SocialEngagement\Http\Controllers\GalleryController;
 use Iquesters\SocialEngagement\Http\Controllers\HashtagController;
+use Iquesters\SocialEngagement\Http\Controllers\PhotoScreenController;
 use Iquesters\SocialEngagement\Http\Controllers\PostController;
 use Iquesters\SocialEngagement\Http\Controllers\WebhookController;
 
 // Meta's messages; no session, sign-in or CSRF (signed).
 Route::get('social-engagement/webhook', [WebhookController::class, 'verify'])->name('social-engagement.webhook');
 Route::post('social-engagement/webhook', [WebhookController::class, 'receive']);
+
+// An event's photos on the screen in the hall: no sign-in, its address is the key of the event's screen.
+// Every screen of a hall asks from the same internet address.
+Route::middleware('web')->prefix('screen/{key}/photos')->where(['key' => '[A-Za-z0-9]{32}'])->name('social-engagement.screen')->group(function () {
+    Route::get('/', [PhotoScreenController::class, 'show']);
+    Route::get('data', [PhotoScreenController::class, 'data'])->middleware('throttle:120,1,social-photo-screen')->name('.data');
+});
 
 // Super-admins and org-admins; the controllers limit them to their organisations.
 Route::middleware(['web', 'auth', 'ensure.social.manager'])->prefix('social-engagement')->name('social-engagement.')->group(function () {

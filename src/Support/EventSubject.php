@@ -6,6 +6,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
 use Iquesters\Event\Models\Event;
+use Iquesters\Event\Support\EventScreens;
 use Iquesters\Event\Support\PublicEvents;
 use Iquesters\SocialEngagement\Models\SocialHashtag;
 
@@ -23,6 +24,26 @@ final class EventSubject
     public static function visible(?Authenticatable $viewer, string $uid): ?Event
     {
         return self::available() ? PublicEvents::find($viewer, $uid) : null;
+    }
+
+    /** The event whose screen in the hall has this key (event module, "Screens"). */
+    public static function ofScreen(string $key): ?Event
+    {
+        return self::available() ? app(EventScreens::class)->byKey($key) : null;
+    }
+
+    /** The address of the event's photo screen; null: it has no screen. */
+    public static function screenUrl(Event $event): ?string
+    {
+        $screens = app(EventScreens::class);
+
+        return $event->status !== Event::STATUS_DRAFT && $screens->isOn($event) ? route('social-engagement.screen', $screens->key($event)) : null;
+    }
+
+    /** "dark" or "light", as chosen for the event's screen. */
+    public static function screenTheme(Event $event): string
+    {
+        return app(EventScreens::class)->settings($event)['theme'];
     }
 
     /** @return Collection<int, Event> the organisation's published events whose hashtag still works */
